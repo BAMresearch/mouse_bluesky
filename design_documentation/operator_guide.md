@@ -18,6 +18,7 @@ Commands in `python` blocks go in [interactive mode](#interactive-mode-finding-s
 
 - [How it fits together](#how-it-fits-together)
 - [The queue](#the-queue)
+- [Before starting the queue again](#before-starting-the-queue-again)
 - [Adding measurements](#adding-measurements)
 - [Changing samples: ventilating and evacuating](#changing-samples-ventilating-and-evacuating)
 - [Interactive mode: finding sample positions](#interactive-mode-finding-sample-positions)
@@ -66,9 +67,39 @@ Stopping does not interrupt the current plan: the queue finishes it and then
 stops. Repeat `qserver status` until it shows `idle`. The remaining items stay in
 the queue until the next start.
 
+## Before starting the queue again
+
+Do this check whenever you have ventilated or used interactive mode, or when the
+queue stopped after a failure. Applying a configuration and measuring are two
+separate items in the queue. If the queue stopped between the two, the
+measurement is now first in line, and it runs with whatever state the instrument
+is in: another configuration, the detector parked by a vacuum plan, or the
+beamstop still out.
+
+Look at the first item:
+
+```bash
+qserver queue item get front
+```
+
+- If its name is `apply_config`, all is well. Start the queue.
+- If its name is `measure_yzstage`, first put its configuration back in front of
+  it. Use the `config_id` shown with that item in place of 123:
+
+  ```bash
+  qserver queue add plan front '{"name": "apply_config", "kwargs": {"config_id": 123, "config_root": "/home/ws8665-epics/data/configurations"}}'
+  ```
+
+  For a [triangulation](operations.md#triangulation-protocol) series this is not
+  enough, because each point has its own detector position. Ask the maintainer.
+- If it is anything else, such as `evacuate` or `ventilate`, find out why it is
+  still there before starting.
+
 ## Adding measurements
 
-1. Enter the measurements in `Logbook_MOUSE.xlsx`.
+1. Enter the measurements in `Logbook_MOUSE.xlsx`. Only rows with
+   `converttoscript` set to 1 are used, so set it to 1 for the new rows and to
+   something else, such as 0, for rows that are already in the queue or measured.
 2. Validate them:
 
    ```bash
@@ -84,6 +115,8 @@ the queue until the next start.
    ./enqueue_with_priority.sh  # or at the front, for urgent samples
    ```
 
+   Run it once. Each time adds all selected rows again, also those that are
+   already in the queue.
 4. If the queue is idle, start it with `qserver queue start`.
 
 ## Changing samples: ventilating and evacuating
@@ -92,11 +125,31 @@ the queue until the next start.
 qserver queue stop
 # Wait until qserver status shows idle.
 ./ventilate.sh
-# Wait for ventilation to finish, then change the samples.
+# Wait for ventilation to finish (see below), then change the samples.
 ./evacuate.sh
-# Wait for evacuation to finish, then continue the measurements.
+# Wait for evacuation to finish (see below).
+qserver queue item get front  # see "Before starting the queue again"
 qserver queue start
 ```
+
+The scripts return to the prompt straight away, long before the chamber is ready.
+Ventilating or evacuating is finished when `qserver status` shows `idle` **and** the
+pressure has reached its target. The pressure is printed in the `bluesky_RE`
+screen:
+
+| Plan | Finished when the pressure is | Gives up after |
+|---|---|---|
+| ventilate | 900 or more | 10 min |
+| evacuate | 1 or less | 30 min |
+
+`idle` alone is not enough, because the queue also becomes idle when the plan
+fails. If the pressure did not reach its target, do not open the chamber or start
+the queue; find out why first. The queue may or may not still hold the failed plan,
+so look at the first item. See [Vacuum plans](operations.md#vacuum-plans).
+
+Both plans try to close the source shutters first, but continue with a warning if
+they cannot confirm it. Safety rests on the shutters' interlocks, so follow the
+laboratory's own rules for opening the chamber.
 
 `./ventilate.sh` and `./evacuate.sh` **start at once** and stop the queue when they
 are done. The queue does not have to be empty: waiting measurements keep their
@@ -113,9 +166,8 @@ the queue instead:
 ./ventilate.sh --enqueue-only
 ```
 
-If ventilating or evacuating fails, find out why before starting the queue again:
-the next start retries the failed plan. See
-[Vacuum plans](operations.md#vacuum-plans).
+This adds no stop after it, so ventilating has to stay the last item. Measurements
+added behind it would run with the chamber vented.
 
 ## Interactive mode: finding sample positions
 
@@ -159,18 +211,22 @@ After grazing-incidence work, this region may be wrong for configuration 123. Se
 it from a second terminal:
 
 ```bash
-caproto-put eiger:ROIStat1:1:MinX 400 eiger:ROIStat1:1:MinY 300
-caproto-put eiger:ROIStat1:1:SizeX 200 eiger:ROIStat1:1:SizeY 200
+caproto-put eiger:ROIStat1:1:MinX 400
+caproto-put eiger:ROIStat1:1:MinY 300
+caproto-put eiger:ROIStat1:1:SizeX 200
+caproto-put eiger:ROIStat1:1:SizeY 200
 ```
 
 ### 4. Open the shutter
 
-Use the line for the source that is in place:
+Configuration 123 uses the copper source:
 
 ```python
-RE(bps.mv(cu_generator.shutter, 1))  # copper
-RE(bps.mv(mo_generator.shutter, 1))  # molybdenum
+RE(bps.mv(cu_generator.shutter, 1))
 ```
+
+Configurations that start with an even digit use the molybdenum source; its shutter
+is `mo_generator.shutter`.
 
 ### 5. Scan a sample motor
 
@@ -202,26 +258,30 @@ means that something, the sample or its holder, is shading the beam.
 are called without `RE(...)`:
 
 ```python
-result = capillary_scan(sample_stage_yz.y, -30, -20, 21, 1.0, plot=True)
-result.fit_center
+counts = eiger.roistat1_1.total.name
+result = capillary_scan(sample_stage_yz.y, -30, -20, 21, 1.0, detector_field=counts, plot=True)
+result.fit_success, result.fit_center
 ```
 
-The last two numbers are the number of points and the exposure time in seconds.
+Without `detector_field`, the scan runs but gives no fit.
+
+The last two numbers in the call are the number of points and the exposure time in seconds.
 `peak_scan`, `valley_scan` and `edge_scan` work the same way. Check the fit against
 the data before using its result. See the
 [README](../README.md#mouse_bluesky-interactive-scans).
 
 ### 6. Close the shutter and return to the queue
 
-Close the shutter that you opened:
+Close the shutter, then apply the configuration again to bring the beamstop back:
 
 ```python
-RE(bps.mv(cu_generator.shutter, 0))  # copper
-RE(bps.mv(mo_generator.shutter, 0))  # molybdenum
+RE(bps.mv(cu_generator.shutter, 0))
+RE(apply_config(config_id=123, config_root='/home/ws8665-epics/data/configurations'))
 ```
 
 Then leave with **Ctrl-D** and confirm with `y` or Enter. **Do not type `quit()`.**
-After that, the queue can be started again.
+Before you start the queue, look at its first item; see
+[Before starting the queue again](#before-starting-the-queue-again).
 
 ## Maintenance
 
@@ -252,7 +312,12 @@ qserver environment open
 ```
 
 The reply comes at once, but the startup scripts still run in the background; you
-can follow them in the `bluesky_RE` screen. Give them about 10 s.
+can follow them in the `bluesky_RE` screen. This takes about 10 s. Before going on,
+check that they finished without errors and that `qserver status` shows
+`worker_environment_exists` as true.
+
+Items that were in the queue before the restart are still there. See
+[Before starting the queue again](#before-starting-the-queue-again).
 
 ### Stopping the Run Engine
 
@@ -273,4 +338,5 @@ qserver queue clear
 
 ### After a detector restart
 
-Restart the Eiger IOC after every power cycle of the detector.
+Restart the Eiger IOC after every power cycle of the detector. The steps still have
+to be written down here.

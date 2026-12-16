@@ -471,6 +471,10 @@ qserver queue stop
 qserver queue start
 ```
 
+If the queue was stopped between an `apply_config` and its measurement, apply that
+configuration again before the last step. See
+[Before starting the queue again](operator_guide.md#before-starting-the-queue-again).
+
 If a vacuum plan fails or is aborted, the queue stops and Queue Server
 (0.0.24) puts the plan back at the front, still followed by the `queue_stop`
 instruction. The next start retries the plan and then stops again. To skip the
