@@ -1,6 +1,8 @@
 # Operations
 
 This document describes intended usage during development and beamtime.
+For step-by-step instructions at the instrument, see the
+[operator guide](operator_guide.md).
 
 ## Roles & components
 
@@ -468,6 +470,10 @@ qserver queue stop
 # Wait for evacuation to finish, then continue the measurements.
 qserver queue start
 ```
+
+If the queue was stopped between an `apply_config` and its measurement, apply that
+configuration again before the last step. See
+[Before starting the queue again](operator_guide.md#before-starting-the-queue-again).
 
 If a vacuum plan fails or is aborted, the queue stops and Queue Server
 (0.0.24) puts the plan back at the front, still followed by the `queue_stop`
