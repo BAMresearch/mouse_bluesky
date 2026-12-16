@@ -12,6 +12,10 @@ from ophyd.areadetector.trigger_mixins import SingleTrigger
 ENERGY_SET_TIMEOUT_S = 60
 ENERGY_TOLERANCE_EV = 1
 
+# Detector region around the direct beam, in pixels: min x, min y, size x, size y.
+DIRECT_BEAM_ROI = (400, 300, 200, 200)
+ROI_SET_TIMEOUT_S = 10
+
 
 def ad_configure_energy(det, *, photon_energy_ev: float, threshold_energy_ev: float):
     """Set and verify source energies, reading the SignalWithRBV readbacks.
@@ -66,6 +70,18 @@ class EigerWithStats(SingleTrigger, EigerDetector):
     WaitForPlugins = ADComponent(EpicsSignal, "cam1:WaitForPlugins")
 
 
+def _roi_signals(det):
+    """Return the region's signals in the order of ``DIRECT_BEAM_ROI``."""
+    region = det.roistat1_1
+    return region.min_.x, region.min_.y, region.size.x, region.size.y
+
+
+def ad_configure_roi(det, roi: tuple[int, int, int, int] = DIRECT_BEAM_ROI):
+    """Set the detector region whose counts are read, as (min x, min y, size x, size y) in pixels."""
+    for signal, value in zip(_roi_signals(det), roi, strict=True):
+        yield from bps.abs_set(signal, int(value), wait=True, timeout=ROI_SET_TIMEOUT_S)
+
+
 # areadetector setup
 def ad_setup(det):
     det.wait_for_connection(timeout=3)
@@ -81,10 +97,8 @@ def ad_setup(det):
     det.roistat1.enable.put(1)
     det.roistat1_1.use.put(1)
     det.roistat1_1.name_.put("direct beam")
-    det.roistat1_1.min_.x.put(400)
-    det.roistat1_1.min_.y.put(300)
-    det.roistat1_1.size.x.put(200)
-    det.roistat1_1.size.y.put(200)
+    for signal, value in zip(_roi_signals(det), DIRECT_BEAM_ROI, strict=True):
+        signal.put(value)
     det.missing_plugins()
 
     # start the AD IOC and run the magic "test_capture_eiger.sh" script on the server
