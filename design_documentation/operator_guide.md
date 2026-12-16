@@ -82,7 +82,8 @@ Look at the first item:
 qserver queue item get front
 ```
 
-- If its name is `apply_config`, all is well. Start the queue.
+- If its name is `apply_config`, the configuration is set before the measurement.
+  Start the queue.
 - If its name is `measure_yzstage`, first put its configuration back in front of
   it. Use the `config_id` shown with that item in place of 123:
 
@@ -94,6 +95,10 @@ qserver queue item get front
   enough, because each point has its own detector position. Ask the maintainer.
 - If it is anything else, such as `evacuate` or `ventilate`, find out why it is
   still there before starting.
+
+After starting, watch the `bluesky_RE` screen until the configuration has been
+applied. If that fails, stop the queue: when the queue is set to continue after
+failures (`ignore_failures` in `qserver status`), it goes on to the measurement.
 
 ## Adding measurements
 
@@ -133,9 +138,13 @@ qserver queue start
 ```
 
 The scripts return to the prompt straight away, long before the chamber is ready.
-Ventilating or evacuating is finished when `qserver status` shows `idle` **and** the
-pressure has reached its target. The pressure is printed in the `bluesky_RE`
-screen:
+Ventilating or evacuating is finished when all three are true:
+
+1. `qserver status` shows `idle`;
+2. the plan ended without errors: it is the last plan in the history, with
+   `'exit_status': 'completed'`. See `qserver history get | tail -n 30`, or the
+   `bluesky_RE` screen;
+3. the pressure has reached its target. It is printed in the `bluesky_RE` screen:
 
 | Plan | Finished when the pressure is | Gives up after |
 |---|---|---|
@@ -143,8 +152,8 @@ screen:
 | evacuate | 1 or less | 30 min |
 
 `idle` alone is not enough, because the queue also becomes idle when the plan
-fails. If the pressure did not reach its target, do not open the chamber or start
-the queue; find out why first. The queue may or may not still hold the failed plan,
+fails. If any of the three is not true, do not open the chamber or start the queue;
+find out why first. The queue may or may not still hold the failed plan,
 so look at the first item. See [Vacuum plans](operations.md#vacuum-plans).
 
 Both plans try to close the source shutters first, but continue with a warning if
