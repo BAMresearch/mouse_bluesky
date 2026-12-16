@@ -168,6 +168,22 @@ order. If the queue is not idle, the scripts refuse and change nothing.
 > Do not type `qserver queue start` after `./ventilate.sh`. It would start the
 > waiting measurements with the chamber vented. Evacuate first.
 
+You can also run both plans from [interactive mode](#interactive-mode-finding-sample-positions),
+through the Run Engine:
+
+```python
+RE(ventilate())
+# Change the samples when it has finished.
+RE(evacuate())
+```
+
+There the prompt comes back only when the plan has ended, and a failure is shown as
+an error. An error means the same as above: do not open the chamber or start the
+queue, but find out why first. These commands do not touch the queue.
+
+Both plans close the shutters and move the detector away, so start again from
+[step 1](#1-apply-the-alignment-configuration) if you continue with an alignment.
+
 To ventilate at the end of a series, for example overnight, add it to the back of
 the queue instead:
 
@@ -190,7 +206,18 @@ qserver queue stop
 qserver-console
 ```
 
-### 1. Apply configuration 123
+### 1. Apply the alignment configuration
+
+Align with the source that you are going to measure with. The configuration puts
+that source in place:
+
+| Source | Configuration | Shutter |
+|---|---|---|
+| copper | 123 | `cu_generator.shutter` |
+| molybdenum | probably 223; to be confirmed once the source is back | `mo_generator.shutter` |
+
+The steps below are for copper. For molybdenum, use the other configuration and the
+other shutter throughout.
 
 ```python
 RE(apply_config(config_id=123, config_root='/home/ws8665-epics/data/configurations'))
@@ -199,7 +226,7 @@ RE(apply_config(config_id=123, config_root='/home/ws8665-epics/data/configuratio
 This moves the motors and the beamstop to the positions of that configuration, if
 they are not there yet. It does not move the sample stage.
 
-Configuration 123 is recommended for alignment. It has a lot of flux, so scans are
+Configuration 123 is recommended for alignment with copper. It has a lot of flux, so scans are
 fast, and a large beam, so you are more likely to see the sample or its holder
 partly shading the beam.
 
@@ -216,26 +243,21 @@ beamstop out.
 ### 3. Check the detector region
 
 The scans plot the total counts in one region of interest (ROI) of the detector.
-After grazing-incidence work, this region may be wrong for configuration 123. Set
-it from a second terminal:
+After grazing-incidence work, this region may be wrong for alignment. Set it from a
+second terminal, with one command per value:
 
 ```bash
-caproto-put eiger:ROIStat1:1:MinX 400
-caproto-put eiger:ROIStat1:1:MinY 300
-caproto-put eiger:ROIStat1:1:SizeX 200
-caproto-put eiger:ROIStat1:1:SizeY 200
+caput eiger:ROIStat1:1:MinX 400
+caput eiger:ROIStat1:1:MinY 300
+caput eiger:ROIStat1:1:SizeX 200
+caput eiger:ROIStat1:1:SizeY 200
 ```
 
 ### 4. Open the shutter
 
-Configuration 123 uses the copper source:
-
 ```python
 RE(bps.mv(cu_generator.shutter, 1))
 ```
-
-Configurations that start with an even digit use the molybdenum source; its shutter
-is `mo_generator.shutter`.
 
 ### 5. Scan a sample motor
 
