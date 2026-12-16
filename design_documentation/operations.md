@@ -431,6 +431,26 @@ The stack never builds or pulls when it starts. After the first start, once:
 `--compose …` runs any other compose command with the stack's files and settings,
 for example `--compose logs --tail 50 adapter` or `--compose ps`.
 
+### Alignment setup
+
+`prepare_alignment(config_id=123, *, exposure_time=1.0, roi=DIRECT_BEAM_ROI, config_root=None)`
+sets up the instrument for an alignment scan, normally from interactive mode. See
+the [operator guide](operator_guide.md#1-set-up-the-instrument) for its use.
+
+- The source follows from `config_id`. Its power is checked before anything changes.
+- Both shutters are closed before the motors move. The selected one must confirm;
+  for the other source, a fault or a missing device only gives a warning.
+- The configuration is applied with `beam_stop_out=True`, so the beamstop does not
+  go in and out again. The audit run of `apply_config` records this.
+- `roi` sets the same region as the detector setup at startup, `DIRECT_BEAM_ROI` in
+  `devices/eiger.py`. `measure_yzstage` does not set the region, so a changed one
+  stays until the next `prepare_alignment` or restart of the environment.
+- The selected shutter opens last and **stays open** after the plan. If opening
+  fails, or the plan is aborted or stopped while opening, it sends one best-effort
+  close. Pausing leaves the shutter as it is, and `RE.halt()` skips the close.
+- `config_root` defaults to `MOUSE_CONFIG_ROOT`, which `start-mouse-re-manager.sh`
+  sets. After deploying, restart the Run Engine manager, not only its environment.
+
 ### Vacuum plans
 
 After deploying these plans, close and reopen the Queue Server environment so
