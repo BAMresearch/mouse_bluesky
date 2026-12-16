@@ -1,6 +1,8 @@
 # Operations
 
 This document describes intended usage during development and beamtime.
+For step-by-step instructions at the instrument, see the
+[operator guide](operator_guide.md).
 
 ## Roles & components
 

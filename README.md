@@ -7,6 +7,8 @@ Logbook-driven planning and Bluesky plans for MOUSE. This repository provides:
 - **Planner**: compile logbook entries → schedule (barrier-aware collation) → insert config changes → validate → enqueue to Queue Server.
 - **Documentation** under `design_documentation/`.
 
+Operating the instrument? Start with the [operator guide](design_documentation/operator_guide.md).
+
 ## Key concepts
 
 - **Single-plan protocols**: queued as one Queue Server item; runnable interactively.
