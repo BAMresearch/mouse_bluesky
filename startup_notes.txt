@@ -3,7 +3,7 @@
 # in a separate screen:
 start-re-manager --ipython-dir ./qserver_profile --startup-profile mouse --use-ipython-kernel ON --ipython-matplotlib qt6
 
-# for the web monitor: 
+# for the web monitor:
 python -m bluesky_web_plots --zmq-uri localhost:60615 --timeline-config src/bluesky_web_plots/configs/example_config.json --tiled-uri $TILED_URI --tiled-api-key $TILED_API_KEY
 
 sudo apt install redis
@@ -13,11 +13,11 @@ cat tiled_api.key
 TILED_API_KEY=$(cat tiled_api.key)
 echo TILED_API_KEY
 echo $TILED_API_KEY
-TILED_URI="https://tiled.scicat65.ddnss.de"
+TILED_URI="https://megatiled.fb65.srv64.de"
 
 2666  qserver manager stop
  2667  qserver environment open
- 2668  mouse-bluesky enqueue /mnt/vsi-db/Measurements/SAXS002/logbooks/Logbook_MOUSE.xlsx /mnt/vsi-db/Proposals/SAXS002/ --root-path /tmp/data --config-root /mnt/vsi-db/Measurements/SAXS002/data/configurations/ --zmq tcp://127.0.0.1:60615 
+ 2668  mouse-bluesky enqueue /mnt/vsi-db/Measurements/SAXS002/logbooks/Logbook_MOUSE.xlsx /mnt/vsi-db/Proposals/SAXS002/ --root-path /tmp/data --config-root /mnt/vsi-db/Measurements/SAXS002/data/configurations/ --zmq tcp://127.0.0.1:60615
  2669  qserver queue start
  2670  qserver queue status
  2671  qserver status

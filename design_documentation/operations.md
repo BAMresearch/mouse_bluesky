@@ -397,7 +397,7 @@ to start otherwise:
 
 | File | Purpose |
 |---|---|
-| `~/.tiled_api.key` | Tiled key, mounted read-only into the adapter. Interim: this is the RE's own key, because single-user Tiled has no read-only keys. Replace it with a read-only service key once Tiled is multi-user. |
+| `~/.megatiled_reader.key` | Tiled key of the dashboard, read-only, mounted read-only into the adapter. See [Tiled server and keys](#tiled-server-and-keys). |
 | `~/.config/mouse-http-server/dashboard.key` | the raw two-scope HTTP server key (above) |
 | `~/.config/mouse-dashboard/grafana-admin.password` | Grafana admin password, used only when Grafana first creates its database |
 | `~/.config/mouse-dashboard/grafana-viewer.password` | password of the read-only Grafana login `mouse` (only for `--viewer`) |
@@ -426,7 +426,7 @@ The stack never builds or pulls when it starts. After the first start, once:
 ```bash
 ~/code/mouse_bluesky/start-mouse-dashboard.sh --viewer   # creates or updates the Viewer login "mouse"
 ~/code/mouse_bluesky/start-mouse-dashboard.sh --compose run --rm --no-deps adapter \
-    ett-check-access --run <recent MOUSE run uid> --accept-single-user-key
+    ett-check-access --run <recent MOUSE run uid>
 ```
 
 `--compose …` runs any other compose command with the stack's files and settings,
@@ -623,6 +623,37 @@ Interactive scans support:
 Runs are persisted via TiledWriter subscription configured in beamline startup.
 Each run’s metadata includes entry identifiers and configuration identifiers.
 
+#### Tiled server and keys
+
+Since 2026-12-17, runs go to the multi-user server <https://megatiled.fb65.srv64.de>.
+Earlier runs were not copied there. The Run Engine and the dashboard each have a
+service principal of their own, and their keys are files on the instrument PC, owned
+by the user and mode `600`:
+
+| File | Used by | Scopes |
+|---|---|---|
+| `~/.megatiled_writer.key` | `02_tiledwriter.py` | `read:metadata`, `read:data`, `create:node`, `write:metadata`, `write:data` |
+| `~/.megatiled_reader.key` | `start-mouse-dashboard.sh` | `read:metadata`, `read:data` |
+
+Both keys expire on 2027-12-17. The environment does not open when the server name
+does not resolve or the server refuses the key, so renew them in time. A Tiled
+administrator makes a new key for the same principal, on a computer with Tiled
+0.2.24 and SSH access to the instrument PC:
+
+```bash
+tiled login --profile megatiled
+tiled admin list-principals --profile megatiled
+tiled admin api-key create <uuid> --profile megatiled --expires-in 31536000 \
+  --note "MOUSE Run Engine WS8665" \
+  --scopes read:metadata --scopes read:data --scopes create:node \
+  --scopes write:metadata --scopes write:data \
+  | ssh <instrument PC> 'umask 077; cat > ~/.megatiled_writer.key'
+```
+
+Then close and reopen the environment, or restart the dashboard for its key, and
+revoke the old key with `tiled admin api-key revoke <uuid> <first eight characters>`.
+Give the expiry in seconds: Tiled 0.2.24 refuses `1y`, although its help allows it.
+
 #### Replaying backups after a Tiled outage
 
 `02_tiledwriter.py` gives TiledWriter a backup directory,
@@ -634,7 +665,7 @@ to Tiled automatically. Once Tiled is back, run on the instrument PC:
 
 ```bash
 mouse-bluesky tiled-replay ~/data/tiled_backup_buffer \
-  --uri https://tiled.scicat65.ddnss.de --api-key-file ~/.tiled_api.key
+  --uri https://megatiled.fb65.srv64.de --api-key-file ~/.megatiled_writer.key
 ```
 
 `--uri` defaults to the `TILED_URI` variable and `--api-key-file` to
@@ -649,7 +680,7 @@ means the `*.jsonl` files directly inside it. Each file is handled on its own:
 - run partly in Tiled (Tiled failed or recovered during the run): left alone and
   reported. Run again with `--replace-partial` to delete the partial run and
   write it from the backup, which always holds the whole run. That needs an API
-  key allowed to delete; otherwise ask the Tiled administrator to delete the run
+  key allowed to delete, which the Run Engine's key is not; otherwise ask the Tiled administrator to delete the run
   and replay without the flag;
 - unreadable file, or a write Tiled refuses: reported, left in place, and the
   other files are still handled. A backup is unreadable when a line is not
