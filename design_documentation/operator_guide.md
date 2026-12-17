@@ -290,6 +290,9 @@ result = capillary_scan(sample_stage_yz.y, -30, -20, 21, 1.0, plot=True)
 result.fit_success, result.fit_center, result.fit_message
 ```
 
+With `plot=True`, the plot shows the data as dots, the fit as a red line and the
+starting guess of the fit in grey. The fit is updated during the scan.
+
 `fit_success` is false when the fit does not follow the data or puts the centre
 outside the scan; `fit_message` then says why.
 

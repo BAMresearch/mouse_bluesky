@@ -115,7 +115,8 @@ res_edge = edge_scan(motor, -0.5, 0.5, 41, 0.2)
   hint, the only field recorded
 - default RunEngine resolved from interactive `RE`
 - live table on by default
-- live plot off by default
+- live plot off by default; `plot=True` draws the data and the fit, and updates the fit
+  during the scan
 - `peak_scan`/`valley_scan` default model profile: `gaussian`
 - `edge_scan` default model: sigmoidal (`StepModel`)
 
