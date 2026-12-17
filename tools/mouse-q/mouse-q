@@ -1,0 +1,302 @@
+#!/usr/bin/python3 -I
+"""mouse-q: the only commands a language model may send to the MOUSE queue.
+
+Install it where the model cannot edit it, owned by root:
+
+    sudo install -o root -g wheel -m 755 tools/mouse-q/mouse-q /usr/local/bin/mouse-q
+
+    mouse-q status                        state of the manager and the queue
+    mouse-q queue                         items waiting in the queue
+    mouse-q history                       the last plans that ran, newest last
+    mouse-q run sim_count [NUM]           count the simulated detector (NUM 1-10)
+    mouse-q run evacuate                  evacuate the chamber
+    mouse-q run apply_config ID           apply a configuration (moves motors)
+    mouse-q run prepare_alignment ID      set up an alignment (OPENS THE SHUTTER)
+    mouse-q run finish_alignment ID       close the shutters, beamstop back in
+    mouse-q run scan_sample_position axis=y|z type=hole|capillary center=MM width=MM
+                [points=N] [exposure=S] [other=MM]
+                                          scan a sample motor (after prepare_alignment);
+                                          other= first moves the other sample motor
+    mouse-q scan-result                   data and center of the last sample position scan
+    mouse-q stop                          stop the queue after the current plan
+
+"run" refuses unless the environment is open, the manager is idle and the queue
+is empty. It then adds one plan and starts the queue, so plans go one at a time.
+The limits of scan_sample_position are in the plan, on the instrument PC: a scan
+outside them fails without moving anything, and the history says why.
+
+Deliberately absent: ventilate, measurements, free motor moves, other scans, script
+upload, function execution, permissions, opening or closing the environment,
+clearing the queue, and aborting a running plan. Those stay with the operator.
+
+On the Mac it reaches the instrument PC over SSH. With --serve it is meant as the
+forced command of a dedicated SSH key on the instrument PC itself, and takes its
+arguments from SSH_ORIGINAL_COMMAND.
+"""
+
+import ast
+import os
+import re
+import shlex
+import subprocess
+import sys
+
+# --- What is allowed. Widen only after review. ---
+ALLOWED_CONFIG_IDS = (123,)  # copper, the alignment configuration
+CONFIG_ROOT = "/home/ws8665-epics/data/configurations"
+MAX_SIM_COUNT = 10
+HISTORY_ITEMS = 5
+SAMPLE_AXES = ("y", "z")
+SAMPLE_TYPES = ("hole", "capillary")
+
+# --- Where the scan data are read, with the read-only key on the instrument PC. ---
+TILED_URI = "https://megatiled.fb65.srv64.de"
+TILED_KEY_FILE = "/home/ws8665-epics/.megatiled_reader.key"
+
+# --- How the instrument PC is reached. ---
+VENV_BIN = "/home/ws8665-epics/code/mouse_bluesky/.venv/bin/"
+QSERVER = VENV_BIN + "qserver"
+# "qserver history get" shortens its output and shows the oldest plans, not the newest.
+HISTORY_SCRIPT = f"""
+import time
+from bluesky_queueserver_api.zmq import REManagerAPI
+rm = REManagerAPI(zmq_control_addr="tcp://127.0.0.1:60615")
+try:
+    items = rm.history_get()["items"]
+finally:
+    rm.close()
+print(len(items), "plans in the history; the last ones:")
+for item in items[-{HISTORY_ITEMS}:]:
+    result = item.get("result") or {{}}
+    stop = result.get("time_stop")
+    print()
+    print(time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(stop)) if stop else "no stop time", item.get("name"))
+    print("  kwargs:", str(item.get("kwargs"))[:500])
+    print("  exit_status:", result.get("exit_status"), "| runs:", result.get("run_uids"))
+    if result.get("msg"):
+        print("  message:", str(result["msg"])[:1500])
+"""
+SCAN_SCRIPT = f"""
+import sys
+from bluesky_queueserver_api.zmq import REManagerAPI
+rm = REManagerAPI(zmq_control_addr="tcp://127.0.0.1:60615")
+try:
+    state = rm.status()["manager_state"]
+    items = rm.history_get()["items"]
+finally:
+    rm.close()
+if state != "idle":
+    sys.exit("The manager is not idle but " + repr(state) + ": wait until the plan has finished.")
+scans = [item for item in items if item.get("name") == "scan_sample_position"]
+if not scans:
+    sys.exit("There is no sample position scan in the history.")
+result = scans[-1].get("result") or {{}}
+print("exit_status:", result.get("exit_status"))
+if result.get("msg"):
+    print("message:", str(result["msg"])[:1500])
+if result.get("run_uids"):
+    from tiled.client import from_uri
+    from mouse_bluesky.interactive.sample_fit import describe_sample_scan
+    with open("{TILED_KEY_FILE}") as f:
+        client = from_uri("{TILED_URI}", api_key=f.read().strip())
+    uid = result["run_uids"][-1]
+    try:
+        run = client[uid]
+    except KeyError:
+        sys.exit("Run " + uid + " is not in Tiled (yet).")
+    print(describe_sample_scan(run))
+"""
+SSH = [
+    "/usr/bin/ssh",
+    "-F", "/dev/null",  # ignore ~/.ssh/config, which the model might edit
+    "-i", os.path.expanduser("~/.ssh/id_ed25519"),
+    "-o", "IdentitiesOnly=yes",
+    "-o", "BatchMode=yes",
+    "-o", "StrictHostKeyChecking=yes",
+    "-o", "ConnectTimeout=10",
+    "-T",
+    "ws8665-epics@141.63.96.169",
+]  # fmt: skip
+TIMEOUT_S = 90
+
+
+class Refused(Exception):
+    """The request is not allowed, or the instrument is not in the right state."""
+
+
+def build_plan(args):
+    """Turn the words after "run" into a queue item, or refuse."""
+    if not args:
+        raise Refused("run needs a plan name")
+    name, rest = args[0], args[1:]
+
+    if name == "sim_count":
+        if len(rest) > 1:
+            raise Refused("sim_count takes at most one number")
+        num = parse_int(rest[0]) if rest else 1
+        if not 1 <= num <= MAX_SIM_COUNT:
+            raise Refused(f"NUM must be 1-{MAX_SIM_COUNT}")
+        return {"name": name, "kwargs": {"num": num}}
+
+    if name == "evacuate":
+        if rest:
+            raise Refused("evacuate takes no arguments")
+        return {"name": name}
+
+    if name in ("apply_config", "prepare_alignment", "finish_alignment"):
+        if len(rest) != 1:
+            raise Refused(f"{name} needs exactly one configuration ID")
+        config_id = parse_int(rest[0])
+        if config_id not in ALLOWED_CONFIG_IDS:
+            raise Refused(f"configuration {config_id} is not in the allowed list {ALLOWED_CONFIG_IDS}")
+        return {"name": name, "kwargs": {"config_id": config_id, "config_root": CONFIG_ROOT}}
+
+    if name == "scan_sample_position":
+        return {"name": name, "kwargs": build_scan(rest)}
+
+    raise Refused(f"plan {name!r} is not in the allowed list")
+
+
+def build_scan(words):
+    """Turn words such as axis=y into the arguments of scan_sample_position."""
+    given = {}
+    for word in words:
+        key, equals, value = word.partition("=")
+        if not equals or key in given:
+            raise Refused(f"{word!r} is not a new KEY=VALUE")
+        given[key] = value
+
+    kwargs = {
+        "axis": parse_choice(given.pop("axis", ""), SAMPLE_AXES),
+        "sample_type": parse_choice(given.pop("type", ""), SAMPLE_TYPES),
+        "center": parse_decimal(given.pop("center", "")),
+        "width": parse_decimal(given.pop("width", "")),
+    }
+    for key, name, parse in [
+        ("points", "num", parse_int),
+        ("exposure", "exposure_time", parse_decimal),
+        ("other", "other_position", parse_decimal),
+    ]:
+        if key in given:
+            kwargs[name] = parse(given.pop(key))
+    if given:
+        raise Refused(f"unknown: {', '.join(sorted(given))}")
+    return kwargs
+
+
+def parse_int(text):
+    if not (text.isascii() and text.isdigit() and len(text) <= 4):
+        raise Refused(f"{text!r} is not a plain whole number")
+    return int(text)
+
+
+def parse_choice(text, choices):
+    if text not in choices:
+        raise Refused(f"{text!r} is not one of {choices}")
+    return text
+
+
+def parse_decimal(text):
+    if not re.fullmatch(r"-?[0-9]{1,3}(\.[0-9]{1,4})?", text):
+        raise Refused(f"{text!r} is not a plain decimal number")
+    return float(text)
+
+
+def parse_reply(text):
+    """Read the dictionary that qserver prints after its MESSAGE line."""
+    # The line before it repeats our own arguments, which may also hold a "{".
+    _, marker, reply_text = text.partition("MESSAGE:")
+    try:
+        reply = ast.literal_eval(reply_text.strip()) if marker else None
+    except (ValueError, SyntaxError):
+        reply = None
+    if not isinstance(reply, dict):
+        raise Refused("could not read the reply of the queue server:\n" + text)
+    return reply
+
+
+def check_ready(status):
+    """Refuse unless a single plan can be run now. Missing keys count as not ready."""
+    if status.get("worker_environment_exists") is not True:
+        raise Refused("the Run Engine environment is not open")
+    if status.get("manager_state") != "idle":
+        raise Refused(f"the manager is not idle but {status.get('manager_state')!r}")
+    if status.get("items_in_queue") != 0:
+        raise Refused(f"the queue is not empty: {status.get('items_in_queue')!r} item(s) waiting")
+
+
+class Queue:
+    """Sends fixed qserver commands, over SSH or directly on the instrument PC."""
+
+    def __init__(self, serve):
+        self.prefix = ["/bin/sh", "-c"] if serve else SSH
+
+    def shell(self, command):
+        done = subprocess.run(
+            [*self.prefix, command],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            timeout=TIMEOUT_S,
+            check=False,
+        )
+        output = done.stdout.decode("utf-8", "replace")
+        if done.returncode != 0:
+            raise Refused(f"command failed with exit code {done.returncode}:\n{output}")
+        return output
+
+    def qserver(self, *words):
+        return self.shell(shlex.join([QSERVER, *words]))
+
+    def change(self, *words):
+        """Send a command that changes something, once, and require success."""
+        reply = parse_reply(self.qserver(*words))
+        if reply.get("success") is not True:
+            raise Refused(f"the queue server refused {' '.join(words[:2])}: {reply.get('msg')}")
+
+
+def run_plan(queue, args):
+    item = build_plan(args)
+    check_ready(parse_reply(queue.qserver("status")))
+    queue.change("queue", "add", "plan", repr(item))
+    try:
+        queue.change("queue", "start")
+    except (Refused, subprocess.TimeoutExpired) as exc:
+        raise Refused(f"{item['name']} was added, but starting is not confirmed. Check the status. {exc}") from exc
+    print(f"Started {item['name']} {item.get('kwargs', {})}. Started is not finished: check status and history.")
+
+
+def main(argv):
+    serve = argv == ["--serve"]
+    if serve:
+        argv = shlex.split(os.environ.get("SSH_ORIGINAL_COMMAND", ""))
+    queue = Queue(serve)
+
+    if argv and argv[0] == "run":
+        run_plan(queue, argv[1:])
+    elif argv == ["status"]:
+        print(queue.qserver("status"))
+    elif argv == ["queue"]:
+        print(queue.qserver("queue", "get"))
+    elif argv == ["history"]:
+        print(queue.shell(shlex.join([VENV_BIN + "python", "-I", "-c", HISTORY_SCRIPT])))
+    elif argv == ["scan-result"]:
+        print(queue.shell(shlex.join([VENV_BIN + "python", "-I", "-c", SCAN_SCRIPT])))
+    elif argv == ["stop"]:
+        queue.change("queue", "stop")
+        print("The queue stops after the current plan.")
+    else:
+        print(__doc__)
+        return 0 if argv in ([], ["--help"]) else 2
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except subprocess.TimeoutExpired:
+        sys.exit(
+            "mouse-q: no reply in time. Whether the command arrived is unknown: check the status, do not repeat it."
+        )
+    except (Refused, ValueError) as exc:
+        sys.exit(f"mouse-q: refused: {exc}")

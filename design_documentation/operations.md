@@ -456,6 +456,41 @@ the [operator guide](operator_guide.md#1-set-up-the-instrument) for its use.
 - `config_root` defaults to `MOUSE_CONFIG_ROOT`, which `start-mouse-re-manager.sh`
   sets. After deploying, restart the Run Engine manager, not only its environment.
 
+`scan_sample_position(axis, sample_type, center, width, *, num=21, exposure_time=1.0, other_position=None, config_id=123)`
+scans one sample motor after `prepare_alignment`, and can run from the queue.
+
+- `axis` is `"y"` or `"z"`; `center` and `width` are in mm. `other_position` first
+  moves the other sample motor, for example to the y just found before a scan in z.
+- `sample_type` says how to read the result: `"hole"` for an opening in a holder, such
+  as one for powders (a flat-topped peak), or `"capillary"` (two walls with a bump
+  between them). The scan itself is the same.
+- The limits are constants in `plans/sample_scan.py`. `TRAVEL_LIMITS_MM` has no
+  values yet, so **every scan is refused until they are set** for both axes. They
+  must be safe with every sample holder.
+- It refuses to start unless the configuration is in place with the beamstop out, the
+  source has power and its shutter is open. It leaves the stage at the end of the
+  scan and the shutter open.
+- `describe_sample_scan` in `interactive/sample_fit.py` gives the center of such a run
+  in Tiled, with every reason not to trust it.
+
+### mouse-q: queue access for a language model
+
+`tools/mouse-q/mouse-q` is the only command that a language model should get for the
+queue. It runs on the operator's computer and passes a few fixed requests to the Queue
+Server over SSH; its help text lists them. Install it owned by root, so that the model
+cannot change it, and keep SSH itself out of the model's reach. It cannot abort a
+running plan, so somebody has to be at the instrument.
+
+```bash
+mouse-q run prepare_alignment 123
+mouse-q run scan_sample_position axis=y type=hole center=35.0 width=10
+mouse-q scan-result
+mouse-q run finish_alignment 123
+```
+
+The limits of the scan are checked by the plan, not by `mouse-q`. `scan-result` reads
+the last scan from Tiled on the instrument PC, with the read-only key of the dashboard.
+
 ### Vacuum plans
 
 After deploying these plans, close and reopen the Queue Server environment so

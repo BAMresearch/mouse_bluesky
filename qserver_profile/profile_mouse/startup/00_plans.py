@@ -22,6 +22,7 @@ from mouse_bluesky.plans.alignment import finish_alignment, prepare_alignment
 from mouse_bluesky.plans.configure import apply_config
 from mouse_bluesky.plans.processing import mark_ymd_complete
 from mouse_bluesky.plans.public import measure_yzstage
+from mouse_bluesky.plans.sample_scan import scan_sample_position
 from mouse_bluesky.plans.vacuum import evacuate, ventilate
 
 # specify namespace to use
