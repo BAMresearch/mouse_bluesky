@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import threading
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from bluesky.utils import RunEngineInterrupted
+from ophyd import SoftPositioner
 from ophyd.sim import SynSignal
 
 from mouse_bluesky.interactive.sample_fit import describe_sample_scan, fit_sample_scan
@@ -73,6 +76,46 @@ def test_scans_upwards_and_finds_the_hole(rig):
     text = describe_sample_scan(recorded_run(rig.docs))
     assert "No problems found" in text
     assert "z was first moved to 1.5 mm" in text
+
+
+class EndlessMotor(SoftPositioner):
+    """Motor that reaches its first target at once, and is still on its way to the second when stopped."""
+
+    def __init__(self):
+        super().__init__(name="ysam")
+        self.on_its_way = threading.Event()
+        self.stops = 0
+
+    def _setup_move(self, position, status):
+        self._started_moving = True
+        if self.position is None:
+            self._set_position(position)
+            self._done_moving()
+        else:
+            self.on_its_way.set()
+
+    def stop(self, *, success=False):
+        self.stops += 1
+        super().stop(success=success)
+
+
+def test_stopping_mid_move_stops_the_motor_and_leaves_the_shutter(rig):
+    motor = EndlessMotor()
+    rig.namespace["sample_stage_yz"] = SimpleNamespace(y=motor)
+    pause = threading.Thread(target=lambda: motor.on_its_way.wait(10) and rig.RE.request_pause(defer=False))
+    pause.start()
+    with pytest.raises(RunEngineInterrupted):
+        run_scan(rig, "y", "hole", 35.0, 10.0)
+    pause.join()
+    assert motor.stops >= 1
+
+    rig.RE.stop()
+
+    assert rig.RE.state == "idle"
+    assert [value for name, value in rig.sets if name == "ysam"] == pytest.approx([30.0, 30.5])
+    assert rig.namespace["cu_generator"].shutter.get() == 1
+    stop = next(doc for name, doc in rig.docs if name == "stop")
+    assert (stop["exit_status"], stop["num_events"]) == ("success", {"primary": 1})
 
 
 def test_other_motor_stays_without_a_position(rig):

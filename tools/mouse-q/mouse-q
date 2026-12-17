@@ -18,6 +18,9 @@ Install it where the model cannot edit it, owned by root:
                                           scan a sample motor (after prepare_alignment);
                                           other= first moves the other sample motor
     mouse-q scan-result                   data and center of the last sample position scan
+    mouse-q stop-scan                     end a running sample position scan now: stops the
+                                          motors, LEAVES THE SHUTTER OPEN. Nothing else can
+                                          be ended. Takes seconds: not an emergency stop
     mouse-q stop                          stop the queue after the current plan
 
 "run" refuses unless the environment is open, the manager is idle and the queue
@@ -32,7 +35,7 @@ outside them fails without moving anything, and the history says why.
 
 Deliberately absent: ventilate, measurements, free motor moves, other scans, script
 upload, function execution, permissions, opening or closing the environment,
-clearing the queue, and aborting a running plan. Those stay with the operator.
+clearing the queue, and ending any running plan but a sample position scan. Those stay with the operator.
 
 On the Mac it reaches the instrument PC over SSH. With --serve it is meant as the
 forced command of a dedicated SSH key on the instrument PC itself, and takes its
@@ -110,6 +113,43 @@ if result.get("run_uids"):
     except KeyError:
         sys.exit("Run " + uid + " is not in Tiled (yet).")
     print(describe_sample_scan(run))
+"""
+# Pauses the scan, which stops the motors, and then ends it. "re_stop" and not "re_abort", because the
+# queue server puts an aborted plan back at the front of the queue. Both waits together fit in TIMEOUT_S.
+STOP_SCAN_SCRIPT = """
+import sys
+from bluesky_queueserver_api.zmq import REManagerAPI
+
+def state_and_plan():
+    plan = rm.queue_get(reload=True).get("running_item") or {}
+    return rm.status(reload=True)["manager_state"], plan.get("name"), plan.get("item_uid")
+
+def stop_scan():
+    state, name, uid = state_and_plan()
+    if name != "scan_sample_position" or state not in ("executing_queue", "paused"):
+        return "No sample position scan is running (" + repr(state) + ", " + repr(name) + "). Nothing was done."
+    try:
+        if state != "paused":
+            rm.re_pause(option="immediate")
+            rm.wait_for_idle_or_paused(timeout=30)
+        state, _, now = state_and_plan()
+        if state == "idle":
+            return "The scan ended by itself before it could be stopped. Check the history."
+        if state != "paused" or now != uid:
+            return "NOT STOPPED: the scan is not the paused plan any more. Check the status."
+        rm.re_stop()
+        rm.wait_for_idle(timeout=30)
+    except (rm.RequestFailedError, TimeoutError) as exc:
+        return "NOT CONFIRMED that the scan has stopped. Check the status, then try again. " + str(exc)
+
+rm = REManagerAPI(zmq_control_addr="tcp://127.0.0.1:60615")
+try:
+    problem = stop_scan()
+finally:
+    rm.close()
+if problem:
+    sys.exit(problem)
+print("The scan was stopped. THE SHUTTER IS STILL OPEN: finish_alignment closes it.")
 """
 SSH = [
     "/usr/bin/ssh",
@@ -284,6 +324,8 @@ def main(argv):
         print(queue.shell(shlex.join([VENV_BIN + "python", "-I", "-c", HISTORY_SCRIPT])))
     elif argv == ["scan-result"]:
         print(queue.shell(shlex.join([VENV_BIN + "python", "-I", "-c", SCAN_SCRIPT])))
+    elif argv == ["stop-scan"]:
+        print(queue.shell(shlex.join([VENV_BIN + "python", "-I", "-c", STOP_SCAN_SCRIPT])))
     elif argv == ["stop"]:
         queue.change("queue", "stop")
         print("The queue stops after the current plan.")

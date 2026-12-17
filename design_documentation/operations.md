@@ -483,8 +483,8 @@ scans one sample motor after `prepare_alignment`, and can run from the queue.
 `tools/mouse-q/mouse-q` is the only command that a language model should get for the
 queue. It runs on the operator's computer and passes a few fixed requests to the Queue
 Server over SSH; its help text lists them. Install it owned by root, so that the model
-cannot change it, and keep SSH itself out of the model's reach. It cannot abort a
-running plan, so somebody has to be at the instrument.
+cannot change it, and keep SSH itself out of the model's reach. Somebody has to be at
+the instrument: the only running plan it can end is a sample position scan.
 
 ```bash
 mouse-q run prepare_alignment 123
@@ -496,6 +496,12 @@ mouse-q run finish_alignment 123
 The model has to ask the operator for the type, center, width, points and exposure of
 every new sample. The limits of the scan are checked by the plan, not by `mouse-q`. `scan-result` reads
 the last scan from Tiled on the instrument PC, with the read-only key of the dashboard.
+
+`mouse-q stop-scan` ends a running `scan_sample_position`, and refuses for every other
+plan. It pauses the scan at once, which stops the motors, and then ends it with
+`re stop`; an aborted plan would go back to the front of the queue. The shutter stays
+open until `finish_alignment`. The command goes over SSH and takes seconds, so it is not
+an emergency stop.
 
 ### Vacuum plans
 

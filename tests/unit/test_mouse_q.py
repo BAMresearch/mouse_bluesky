@@ -3,6 +3,7 @@
 import importlib.machinery
 import importlib.util
 import pathlib
+import re
 import shlex
 import subprocess
 import types
@@ -95,6 +96,66 @@ class Tests(unittest.TestCase):
         self.assertEqual(fake.sent, [["-I", "-c", mq.SCAN_SCRIPT]])
         compile(mq.SCAN_SCRIPT, "scan-result", "exec")
         code, fake = self.go(["scan-result", "x"])
+        self.assertEqual((code, fake.sent), (2, []))
+
+    def stop_scan(self, states, plans=("scan_sample_position",), fail=None):
+        """Run the script of stop-scan. Each request for the state uses up one of states and plans."""
+        rm = mock.Mock()
+        rm.status.side_effect = [{"manager_state": state} for state in states]
+        plans = [*plans, *[plans[-1]] * (len(states) - len(plans))]
+        rm.queue_get.side_effect = [{"running_item": {"name": p, "item_uid": p} if p else {}} for p in plans]
+        rm.RequestFailedError = type("Failed", (Exception,), {})
+        api = types.ModuleType("bluesky_queueserver_api")
+        zmq = types.ModuleType("bluesky_queueserver_api.zmq")
+        zmq.REManagerAPI = mock.Mock(return_value=rm)
+        if fail:
+            getattr(rm, fail).side_effect = (TimeoutError if "wait" in fail else rm.RequestFailedError)("no")
+        with mock.patch.dict("sys.modules", {api.__name__: api, zmq.__name__: zmq}), mock.patch("builtins.print"):
+            try:
+                exec(mq.STOP_SCAN_SCRIPT, {})
+                problem = None
+            except SystemExit as exc:
+                problem = exc.code
+        rm.close.assert_called_once_with()
+        rm.re_abort.assert_not_called()
+        return problem, [name for name, *_ in rm.method_calls if name in ("re_pause", "re_stop")]
+
+    def test_stop_scan_pauses_then_stops(self):
+        self.assertEqual(self.stop_scan(["executing_queue", "paused"]), (None, ["re_pause", "re_stop"]))
+        self.assertEqual(self.stop_scan(["paused", "paused"]), (None, ["re_stop"]))
+
+    def test_stop_scan_touches_no_other_plan(self):
+        for state, plan in [("executing_queue", "evacuate"), ("paused", "evacuate"), ("idle", None)]:
+            with self.subTest(state=state, plan=plan):
+                problem, sent = self.stop_scan([state], [plan])
+                self.assertEqual(sent, [])
+                self.assertIn("Nothing was done", problem)
+        # The scan ended, and another plan took its place.
+        for state, plan in [("paused", "evacuate"), ("idle", None)]:
+            problem, sent = self.stop_scan(["executing_queue", state], ["scan_sample_position", plan])
+            self.assertEqual(sent, ["re_pause"])
+            self.assertTrue(problem)
+
+    def test_stop_scan_never_claims_an_unconfirmed_stop(self):
+        for fail in ("re_pause", "wait_for_idle_or_paused", "re_stop", "wait_for_idle"):
+            with self.subTest(fail):
+                problem, _ = self.stop_scan(["executing_queue", "paused"], fail=fail)
+                self.assertIn("NOT CONFIRMED", problem)
+
+    @unittest.skipUnless(importlib.util.find_spec("bluesky_queueserver_api"), "needs the queue server's API")
+    def test_scripts_use_names_that_the_real_api_has(self):
+        from bluesky_queueserver_api.zmq import REManagerAPI
+
+        for script in (mq.HISTORY_SCRIPT, mq.SCAN_SCRIPT, mq.STOP_SCAN_SCRIPT):
+            for name in re.findall(r"\brm\.(\w+)", script):
+                self.assertTrue(hasattr(REManagerAPI, name), name)
+        for name in ("WaitTimeoutError", "RequestTimeoutError"):
+            self.assertTrue(issubclass(getattr(REManagerAPI, name), TimeoutError))
+
+    def test_stop_scan_takes_no_arguments(self):
+        _, fake = self.go(["stop-scan"])
+        self.assertEqual(fake.sent, [["-I", "-c", mq.STOP_SCAN_SCRIPT]])
+        code, fake = self.go(["stop-scan", "x"])
         self.assertEqual((code, fake.sent), (2, []))
 
     def test_not_ready_adds_nothing(self):
