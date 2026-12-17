@@ -269,16 +269,25 @@ faster.
 The plot shows the detector counts in the region against the motor position. A dip
 means that something, the sample or its holder, is shading the beam.
 
+After the scan, `bec.peaks` holds its statistics, such as the midpoint between the two
+flanks:
+
+```python
+bec.peaks['cen']['eiger_roistat1_1_total']
+```
+
+This works for a peak and for a dip. The centre of mass, `com`, only suits peaks.
+
 **Scans with a fit.** These set the exposure themselves and fit the result. They
 are called without `RE(...)`:
 
 ```python
-counts = eiger.roistat1_1.total.name
-result = capillary_scan(sample_stage_yz.y, -30, -20, 21, 1.0, detector_field=counts, plot=True)
-result.fit_success, result.fit_center
+result = capillary_scan(sample_stage_yz.y, -30, -20, 21, 1.0, plot=True)
+result.fit_success, result.fit_center, result.fit_message
 ```
 
-Without `detector_field`, the scan runs but gives no fit.
+`fit_success` is false when the fit does not follow the data or puts the centre
+outside the scan; `fit_message` then says why.
 
 The last two numbers in the call are the number of points and the exposure time in seconds.
 `peak_scan`, `valley_scan` and `edge_scan` work the same way. Check the fit against

@@ -110,6 +110,9 @@ res_edge = edge_scan(motor, -0.5, 0.5, 41, 0.2)
 - `num=10`
 - `exposure_time=1.0`
 - default detector resolved from interactive `eiger`
+- default data field: the one that the detector marks as its main one (its hint), for the
+  Eiger the total counts in the direct-beam region, `eiger_roistat1_1_total`; without a
+  hint, the only field recorded
 - default RunEngine resolved from interactive `RE`
 - live table on by default
 - live plot off by default
@@ -120,6 +123,7 @@ res_edge = edge_scan(motor, -0.5, 0.5, 41, 0.2)
 
 - Scans run as standard Bluesky `scan(...)` plans with callbacks (`LiveFit`,
   optional `LiveTable`, optional `LivePlot`).
+- The starting values of each fit are estimated from the data collected so far.
 - `exposure_time` sets detector timing before the scan; it is not an inter-step sleep.
 - Current exposure configuration is deterministic for Eiger-like detectors via:
   - `det.cam.acquire_time`
@@ -131,14 +135,16 @@ res_edge = edge_scan(motor, -0.5, 0.5, 41, 0.2)
 Each helper returns `ScanResult` with consistent fields:
 
 - `uid`, `kind`, `detector_field`, `motor_field`
-- fit status: `fit_success`, `fit_message`
+- fit status: `fit_success`, `fit_message`. Success also requires a center inside the
+  scan range and a fit that explains at least half of the variance in the data.
 - fit outputs: `fit_center`, `width`
 - convenience stats where applicable: `com`, `cen`
 - raw callback artifacts: `fit_result`, `peak_stats`, `livefit`
 - extra metadata in `extra`
 
-For capillary scans, center is the fitted `mid_center` and width is
-`abs(left_center - right_center)`.
+For capillary scans, center is the midpoint between the two fitted walls and width is
+`abs(left_center - right_center)`. For valley scans, `com` is the center of mass of the
+missing counts; the one in `peak_stats` is that of the counts themselves.
 
 ### Queue Server startup exposure
 
