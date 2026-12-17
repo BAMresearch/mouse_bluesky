@@ -217,7 +217,7 @@ When it is done, the **shutter is open** and you can scan. The plan:
 1. checks that the source has at least 90% of its power, and stops if not;
 2. closes the shutters of both sources;
 3. applies the alignment configuration, with the beamstop out. It does not move the
-   sample stage;
+   y/z sample stage;
 4. sets the detector exposure time to 1 s per point, to keep the scan quick;
 5. sets the region of interest (ROI) of the detector, the region whose total counts
    the scans plot, to the area around the direct beam. Grazing-incidence work may
@@ -287,14 +287,13 @@ the data before using its result. See the
 
 ### 3. Close the shutter and return to the queue
 
-Close the shutter, then apply the configuration again to bring the beamstop back.
-After an alignment with molybdenum, use `mo_generator.shutter` and that
-configuration instead:
-
 ```python
-RE(bps.mv(cu_generator.shutter, 0))
-RE(apply_config(config_id=123, config_root='/home/ws8665-epics/data/configurations'))
+RE(finish_alignment())
 ```
+
+This closes the shutters and applies the configuration again, which brings the
+beamstop back. After an alignment with molybdenum, give the same configuration
+number as at the start, for example `RE(finish_alignment(223))`.
 
 Then leave with **Ctrl-D** and confirm with `y` or Enter. **Do not type `quit()`.**
 Before you start the queue, look at its first item; see

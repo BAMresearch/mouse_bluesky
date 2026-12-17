@@ -3,13 +3,14 @@ from __future__ import annotations
 from pathlib import Path
 from types import SimpleNamespace
 
+import h5py
 import pytest
 from bluesky import RunEngine
 from ophyd import Signal
 from ophyd.sim import make_fake_device
 
 from mouse_bluesky.devices.eiger import DIRECT_BEAM_ROI, EigerWithStats, ad_configure_roi, ad_setup
-from mouse_bluesky.plans.alignment import prepare_alignment
+from mouse_bluesky.plans.alignment import finish_alignment, prepare_alignment
 from mouse_bluesky.plans.source import CU_SOURCE, MO_SOURCE
 from tests.unit.plans.support import build_startup_namespace
 
@@ -58,6 +59,9 @@ class Rig:
 
     def prepare(self, *args, config_root=CONFIG_ROOT, **kwargs):
         return self.RE(prepare_alignment(*args, config_root=str(config_root), namespace=self.namespace, **kwargs))
+
+    def finish(self, *args, config_root=CONFIG_ROOT):
+        return self.RE(finish_alignment(*args, config_root=str(config_root), namespace=self.namespace))
 
 
 @pytest.fixture
@@ -166,6 +170,47 @@ def test_configuration_directory_defaults_to_the_environment(rig, monkeypatch):
     rig.RE(prepare_alignment(namespace=rig.namespace))
 
     assert rig.docs[0][1]["config_root"] == CONFIG_ROOT.as_posix()
+
+
+def test_finish_closes_the_shutter_before_the_beamstop_returns(rig):
+    with h5py.File(CONFIG_ROOT / "123.nxs") as f:
+        beamstop_in = float(f["/saxs/Saxslab/bsr"][()])
+    assert beamstop_in != BEAMSTOP_OUT
+    rig.prepare()
+    rig.sets.clear()
+
+    rig.finish()
+
+    assert rig.sets[:2] == [("cu_shutter", 0), ("mo_shutter", 0)]
+    assert rig.namespace["beam_stop"].bsr.position == beamstop_in
+    assert rig.namespace["cu_generator"].shutter.get() == 0
+
+
+def test_finish_after_molybdenum(rig, mo_config_root):
+    rig.prepare(223, config_root=mo_config_root)
+
+    rig.finish(223, config_root=mo_config_root)
+
+    assert rig.namespace["mo_generator"].shutter.get() == 0
+    assert rig.namespace["beam_stop"].bsr.position != BEAMSTOP_OUT
+
+
+def test_finish_works_without_source_power(rig):
+    rig.prepare()
+    rig.namespace["cu_generator"].current.put(0)
+
+    rig.finish()
+
+    assert rig.namespace["cu_generator"].shutter.get() == 0
+
+
+def test_finish_moves_nothing_when_the_shutter_does_not_close(rig):
+    rig.namespace["cu_generator"].shutter = FailingShutter(name="cu_shutter", fail_on=0)
+
+    with pytest.raises(RuntimeError, match="shutter fault"):
+        rig.finish()
+
+    assert [name for name, _ in rig.sets] == ["cu_shutter"]
 
 
 def test_region_is_written_to_the_eiger_signals():
