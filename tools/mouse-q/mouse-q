@@ -14,7 +14,7 @@ Install it where the model cannot edit it, owned by root:
     mouse-q run prepare_alignment ID      set up an alignment (OPENS THE SHUTTER)
     mouse-q run finish_alignment ID       close the shutters, beamstop back in
     mouse-q run scan_sample_position axis=y|z type=hole|capillary center=MM width=MM
-                [points=N] [exposure=S] [other=MM]
+                points=N exposure=S [other=MM]
                                           scan a sample motor (after prepare_alignment);
                                           other= first moves the other sample motor
     mouse-q scan-result                   data and center of the last sample position scan
@@ -22,6 +22,11 @@ Install it where the model cannot edit it, owned by root:
 
 "run" refuses unless the environment is open, the manager is idle and the queue
 is empty. It then adds one plan and starts the queue, so plans go one at a time.
+
+Ask the operator for the type, center, width, points and exposure of every new sample;
+do not guess them or take them from another sample. A capillary lies horizontally:
+scan z to cross it (a few mm), and y for the middle of the gap it spans (some 20 mm).
+
 The limits of scan_sample_position are in the plan, on the instrument PC: a scan
 outside them fails without moving anything, and the history says why.
 
@@ -171,14 +176,11 @@ def build_scan(words):
         "sample_type": parse_choice(given.pop("type", ""), SAMPLE_TYPES),
         "center": parse_decimal(given.pop("center", "")),
         "width": parse_decimal(given.pop("width", "")),
+        "num": parse_int(given.pop("points", "")),
+        "exposure_time": parse_decimal(given.pop("exposure", "")),
     }
-    for key, name, parse in [
-        ("points", "num", parse_int),
-        ("exposure", "exposure_time", parse_decimal),
-        ("other", "other_position", parse_decimal),
-    ]:
-        if key in given:
-            kwargs[name] = parse(given.pop(key))
+    if "other" in given:
+        kwargs["other_position"] = parse_decimal(given.pop("other"))
     if given:
         raise Refused(f"unknown: {', '.join(sorted(given))}")
     return kwargs

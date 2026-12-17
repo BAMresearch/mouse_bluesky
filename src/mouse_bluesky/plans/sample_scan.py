@@ -19,10 +19,9 @@ SAMPLE_SCAN_ACTIVITY = "scan_sample_position"
 # What the scan looks for: an opening in an opaque holder, or a capillary with two walls.
 SAMPLE_TYPES = ("hole", "capillary")
 
-# Where the stages may go with any sample holder, in mm. None: not decided yet, so every scan is refused.
-TRAVEL_LIMITS_MM: dict[str, tuple[float, float] | None] = {"y": None, "z": None}
-# Proposed values, not yet confirmed.
-MAX_WIDTH_MM = 20.0
+# Where the stages may go with any sample holder, in mm. Zero is the middle of the travel once homed.
+TRAVEL_LIMITS_MM = {"y": (-65.0, 65.0), "z": (-65.0, 65.0)}
+# These only stop a mistake from running for hours. The right values depend on the sample.
 POINTS = (11, 51)
 EXPOSURE_S = (0.1, 5.0)
 
@@ -37,9 +36,7 @@ def _require(condition: bool, problem: str) -> None:
 
 
 def _require_in_travel(axis: str, *positions: float) -> None:
-    limits = TRAVEL_LIMITS_MM[axis]
-    _require(limits is not None, f"no travel limits are set for {axis}")
-    low, high = limits
+    low, high = TRAVEL_LIMITS_MM[axis]
     for position in positions:
         _require(low <= position <= high, f"{axis} = {position:g} mm is outside {low:g} to {high:g} mm")
 
@@ -50,8 +47,8 @@ def scan_sample_position(
     center: float,
     width: float,
     *,
-    num: int = 21,
-    exposure_time: float = 1.0,
+    num: int,
+    exposure_time: float,
     other_position: float | None = None,
     config_id: int = DEFAULT_ALIGNMENT_CONFIG_ID,
     namespace: Mapping[str, object] | None = None,
@@ -60,6 +57,9 @@ def scan_sample_position(
 
     ``sample_type`` says how to read the result: "hole" for an opening in a
     holder, such as one for powders, or "capillary". It does not change the scan.
+    The capillaries lie horizontally: scan z to cross one, and y to find the
+    middle of the gap that it spans. ``width``, ``num`` and ``exposure_time``
+    have no defaults, because they depend on the sample.
     ``other_position`` first moves the other sample motor there; without it,
     that motor stays where it is.
 
@@ -73,7 +73,7 @@ def scan_sample_position(
     _require(sample_type in SAMPLE_TYPES, f"sample_type must be one of {SAMPLE_TYPES}, not {sample_type!r}")
     numbers = [center, width, exposure_time, *([] if other_position is None else [other_position])]
     _require(all(math.isfinite(number) for number in numbers), "every number must be finite")
-    _require(0 < width <= MAX_WIDTH_MM, f"width must be more than 0 and at most {MAX_WIDTH_MM:g} mm")
+    _require(width > 0, "width must be more than 0 mm")
     _require(num == int(num) and POINTS[0] <= num <= POINTS[1], f"num must be {POINTS[0]} to {POINTS[1]}")
     _require(
         EXPOSURE_S[0] <= exposure_time <= EXPOSURE_S[1],

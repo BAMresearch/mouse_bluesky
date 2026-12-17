@@ -70,20 +70,22 @@ class Tests(unittest.TestCase):
                 self.refused(["run", *rest])
 
     def test_sample_scan_is_passed_on(self):
-        words = ["axis=z", "type=capillary", "center=-1.25", "width=6"]
+        words = ["axis=z", "type=capillary", "center=-1.25", "width=6", "points=31", "exposure=0.5"]
         wanted = {"axis": "z", "sample_type": "capillary", "center": -1.25, "width": 6.0}
-        more = ["points=31", "exposure=0.5", "other=35.06"]
-        for extra, kwargs in [([], {}), (more, {"num": 31, "exposure_time": 0.5, "other_position": 35.06})]:
+        wanted.update(num=31, exposure_time=0.5)
+        for extra, kwargs in [([], {}), (["other=35.06"], {"other_position": 35.06})]:
             _, fake = self.go(["run", "scan_sample_position", *words, *extra])
             item = mq.ast.literal_eval(fake.sent[1][3])
             self.assertEqual(item, {"name": "scan_sample_position", "kwargs": {**wanted, **kwargs}})
 
     def test_bad_sample_scans_send_nothing(self):
-        good = ["axis=y", "type=hole", "center=1", "width=2"]
+        good = ["points=21", "exposure=1", "axis=y", "type=hole", "center=1", "width=2"]
+        self.go(["run", "scan_sample_position", *good])
         for words in [
-            [], good[1:], good[:3], [*good, "axis=y"], [*good, "config_id=223"], [*good, "points=1.5"], [*good, "x"],
-            ["axis=x", *good[1:]], ["axis=y", "type=grid", *good[2:]], [*good[:3], "width=nan"], [*good[:3], "width=1e3"],
-            [*good[:3], "width=1;id"], [*good[:3], "width=1\n"], [*good, "other="],
+            [], *[[word for word in good if word != left_out] for left_out in good],
+            [*good, "axis=y"], [*good, "config_id=223"], [*good, "x"], [*good, "other="],
+            ["points=1.5", *good[1:]], [*good[:2], "axis=x", *good[3:]], [*good[:3], "type=grid", *good[4:]],
+            *[[*good[:5], f"width={bad}"] for bad in ("nan", "1e3", "1;id", "1\n")],
         ]:  # fmt: skip
             with self.subTest(words):
                 self.refused(["run", "scan_sample_position", *words])

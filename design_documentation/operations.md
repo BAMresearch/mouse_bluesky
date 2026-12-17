@@ -456,7 +456,7 @@ the [operator guide](operator_guide.md#1-set-up-the-instrument) for its use.
 - `config_root` defaults to `MOUSE_CONFIG_ROOT`, which `start-mouse-re-manager.sh`
   sets. After deploying, restart the Run Engine manager, not only its environment.
 
-`scan_sample_position(axis, sample_type, center, width, *, num=21, exposure_time=1.0, other_position=None, config_id=123)`
+`scan_sample_position(axis, sample_type, center, width, *, num, exposure_time, other_position=None, config_id=123)`
 scans one sample motor after `prepare_alignment`, and can run from the queue.
 
 - `axis` is `"y"` or `"z"`; `center` and `width` are in mm. `other_position` first
@@ -464,9 +464,14 @@ scans one sample motor after `prepare_alignment`, and can run from the queue.
 - `sample_type` says how to read the result: `"hole"` for an opening in a holder, such
   as one for powders (a flat-topped peak), or `"capillary"` (two walls with a bump
   between them). The scan itself is the same.
-- The limits are constants in `plans/sample_scan.py`. `TRAVEL_LIMITS_MM` has no
-  values yet, so **every scan is refused until they are set** for both axes. They
-  must be safe with every sample holder.
+- The capillaries lie horizontally. Scan z, a few mm wide, to cross one; scan y, some
+  20 mm wide, to find the middle of the gap that it spans. The y scan is fitted as a
+  flat-topped peak, also for a capillary.
+- `width`, `num` and `exposure_time` depend on the sample, so they have no defaults.
+- Both motors may go from -65 to 65 mm, with zero in the middle of the travel. That
+  holds only once the stages are homed. The soft limits and the limit switches of the
+  stages remain the last protection. 11 to 51 points and 0.1 to 5 s per point are
+  accepted; these limits are constants in `plans/sample_scan.py`.
 - It refuses to start unless the configuration is in place with the beamstop out, the
   source has power and its shutter is open. It leaves the stage at the end of the
   scan and the shutter open.
@@ -483,12 +488,13 @@ running plan, so somebody has to be at the instrument.
 
 ```bash
 mouse-q run prepare_alignment 123
-mouse-q run scan_sample_position axis=y type=hole center=35.0 width=10
+mouse-q run scan_sample_position axis=y type=hole center=35.0 width=10 points=21 exposure=1
 mouse-q scan-result
 mouse-q run finish_alignment 123
 ```
 
-The limits of the scan are checked by the plan, not by `mouse-q`. `scan-result` reads
+The model has to ask the operator for the type, center, width, points and exposure of
+every new sample. The limits of the scan are checked by the plan, not by `mouse-q`. `scan-result` reads
 the last scan from Tiled on the instrument PC, with the read-only key of the dashboard.
 
 ### Vacuum plans

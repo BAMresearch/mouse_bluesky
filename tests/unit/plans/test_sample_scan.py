@@ -7,7 +7,6 @@ import pytest
 from ophyd.sim import SynSignal
 
 from mouse_bluesky.interactive.sample_fit import describe_sample_scan, fit_sample_scan
-from mouse_bluesky.plans import sample_scan
 from mouse_bluesky.plans.configure import ConfigNotAppliedError
 from mouse_bluesky.plans.sample_scan import SampleScanRefused, scan_sample_position
 from tests.unit.plans.test_alignment import Rig
@@ -33,8 +32,7 @@ class ScanEiger(SynSignal):
 
 
 @pytest.fixture
-def rig(monkeypatch):
-    monkeypatch.setattr(sample_scan, "TRAVEL_LIMITS_MM", {"y": (0.0, 60.0), "z": (-10.0, 10.0)})
+def rig():
     rig = Rig()
     rig.namespace["eiger"] = ScanEiger(rig.eiger, rig.namespace["sample_stage_yz"])
     rig.prepare()
@@ -44,6 +42,7 @@ def rig(monkeypatch):
 
 
 def run_scan(rig, *args, **kwargs):
+    kwargs = {"num": 21, "exposure_time": 1.0, **kwargs}
     return rig.RE(scan_sample_position(*args, namespace=rig.namespace, **kwargs))
 
 
@@ -88,15 +87,15 @@ def test_other_motor_stays_without_a_position(rig):
         (("y", "grid", 35, 10), {}),
         (("y", "hole", 35, 0), {}),
         (("y", "hole", 35, -5), {}),
-        (("y", "hole", 35, 20.1), {}),
-        (("y", "hole", 56, 10), {}),
-        (("y", "hole", 4, 10), {}),
+        (("y", "hole", 61, 10), {}),
+        (("z", "hole", -61, 10), {}),
+        (("y", "hole", 0, 131), {}),
         (("y", "hole", float("nan"), 10), {}),
         (("y", "hole", 35, 10), {"num": 10}),
         (("y", "hole", 35, 10), {"num": 52}),
         (("y", "hole", 35, 10), {"exposure_time": 5.1}),
         (("y", "hole", 35, 10), {"exposure_time": 0}),
-        (("y", "hole", 35, 10), {"other_position": 10.1}),
+        (("y", "hole", 35, 10), {"other_position": 65.1}),
     ],
 )
 def test_outside_the_limits_nothing_moves(rig, args, kwargs):
@@ -106,11 +105,15 @@ def test_outside_the_limits_nothing_moves(rig, args, kwargs):
     assert rig.docs == []
 
 
-def test_without_travel_limits_every_scan_is_refused(rig, monkeypatch):
-    monkeypatch.setattr(sample_scan, "TRAVEL_LIMITS_MM", {"y": None, "z": None})
-    with pytest.raises(SampleScanRefused, match="no travel limits"):
-        run_scan(rig, "y", "hole", 35, 10)
+def test_points_and_exposure_must_be_given(rig):
+    with pytest.raises(TypeError, match="num.*exposure_time"):
+        rig.RE(scan_sample_position("y", "hole", 35, 10, namespace=rig.namespace))
     assert rig.sets == []
+
+
+def test_the_whole_travel_is_allowed(rig):
+    run_scan(rig, "y", "hole", 0, 130, num=11)
+    assert [value for name, value in rig.sets if name == "ysam"] == pytest.approx(np.linspace(-65, 65, 11))
 
 
 @pytest.mark.parametrize("break_setup", ["shutter", "beamstop", "finished", "detector_moved"])
@@ -129,10 +132,18 @@ def test_needs_the_alignment_set_up(rig, break_setup):
     assert not moved(rig)
 
 
-@pytest.mark.parametrize(("sample_type", "shape", "width"), [("hole", hole, 4.4), ("capillary", capillary, 1.5)])
-def test_each_sample_type_gives_its_center(sample_type, shape, width):
+@pytest.mark.parametrize(
+    ("sample_type", "axis", "shape", "width"),
+    [
+        ("hole", "y", hole, 4.4),
+        ("hole", "z", hole, 4.4),
+        ("capillary", "z", capillary, 1.5),
+        ("capillary", "y", hole, 4.4),  # along the capillary: the gap that it spans
+    ],
+)
+def test_each_sample_type_gives_its_center(sample_type, axis, shape, width):
     x = np.linspace(32.0, 39.0, 51)
-    fit = fit_sample_scan(sample_type, x, shape(x) + np.random.default_rng(1).normal(0, 300, x.size))
+    fit = fit_sample_scan(sample_type, axis, x, shape(x) + np.random.default_rng(1).normal(0, 300, x.size))
     assert fit.problems == ()
     assert fit.fit_center == pytest.approx(35.3, abs=0.1)
     assert fit.half_height_center == pytest.approx(35.3, abs=0.1)
@@ -152,7 +163,7 @@ def test_each_sample_type_gives_its_center(sample_type, shape, width):
 )
 def test_doubtful_scans_are_reported(sample_type, counts):
     x = np.linspace(30.0, 40.0, 41)
-    assert fit_sample_scan(sample_type, x, counts(x)).problems
+    assert fit_sample_scan(sample_type, "z", x, counts(x)).problems
 
 
 def test_stage_that_did_not_follow_is_reported(rig):

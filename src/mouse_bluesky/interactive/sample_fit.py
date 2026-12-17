@@ -20,15 +20,20 @@ from .fit_models import (
 )
 from .scans import _fit_status, _GuessingLiveFit
 
-# Per sample type: the model, its starting values, and the prefix of the two edges in both.
+# Per shape in the counts: the model, its starting values, and the prefix of the two edges in both.
 _MODELS = {
-    "hole": (
+    "flat top": (
         partial(peak_or_valley_model, "trapezoid"),
         partial(peak_or_valley_init_guess, "trapezoid", invert=False),
         "p_",
     ),
-    "capillary": (capillary_model, capillary_init_guess, "cap_"),
+    "two walls": (capillary_model, capillary_init_guess, "cap_"),
 }
+
+
+def _shape(sample_type: str, axis: str) -> str:
+    """Say what the counts look like. A scan in y runs along a horizontal capillary and shows the gap it spans."""
+    return "two walls" if (sample_type, axis) == ("capillary", "z") else "flat top"
 
 
 @attrs.frozen
@@ -42,9 +47,9 @@ class SampleScanFit:
     problems: tuple[str, ...]
 
 
-def fit_sample_scan(sample_type: str, x: Sequence[float], y: Sequence[float]) -> SampleScanFit:
+def fit_sample_scan(sample_type: str, axis: str, x: Sequence[float], y: Sequence[float]) -> SampleScanFit:
     """Fit the counts ``y`` at the positions ``x``, and list every reason not to use the result."""
-    build_model, guess, prefix = _MODELS[sample_type]
+    build_model, guess, prefix = _MODELS[_shape(sample_type, axis)]
     x = np.asarray(x, dtype=float)
     y = np.asarray(y, dtype=float)
     if len(x) < 2 or len(x) != len(y):
@@ -110,8 +115,9 @@ def describe_sample_scan(run: Any) -> str:
     if np.any(np.abs(x - asked) > step / 2.0):
         problems.append("The stage was not where it was sent: check that it is homed.")
     if np.ptp(x) > 0:
-        fit = fit_sample_scan(scan["sample_type"], x, y)
+        fit = fit_sample_scan(scan["sample_type"], scan["axis"], x, y)
         problems.extend(fit.problems)
+        lines.append(f"fitted as:   {_shape(scan['sample_type'], scan['axis'])}")
         lines.append(f"half height: center {fit.half_height_center:.4f} mm, width {fit.half_height_width:.4f} mm")
         if fit.fit_center is not None:
             lines.append(f"fit:         center {fit.fit_center:.4f} mm, width {fit.fit_width:.4f} mm")
