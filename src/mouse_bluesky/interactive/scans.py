@@ -7,11 +7,12 @@ from functools import partial
 from typing import Any
 
 import bluesky.plans as bp
+import matplotlib.pyplot as plt
 import numpy as np
 from bluesky import preprocessors as bpp
 from bluesky.callbacks import LiveTable
 from bluesky.callbacks.fitting import LiveFit, PeakStats
-from bluesky.callbacks.mpl_plotting import LivePlot
+from bluesky.callbacks.mpl_plotting import LiveFitPlot, LivePlot
 
 from mouse_bluesky.identity import refuse_identity_keys
 
@@ -112,13 +113,18 @@ def _build_callbacks(
     table: bool,
 ) -> list[Any]:
     """Create the standard callback list for an interactive scan."""
-    callbacks: list[Any] = [livefit]
+    callbacks: list[Any] = []
     if peak_stats is not None:
         callbacks.append(peak_stats)
     if table:
         callbacks.append(LiveTable([motor.name, detector_field]))
     if plot:
-        callbacks.append(LivePlot(detector_field, x=motor.name))
+        _, ax = plt.subplots()
+        callbacks.append(LivePlot(detector_field, x=motor.name, ax=ax, marker="o", linestyle="none"))
+        # LiveFitPlot passes the documents on to the fit, so the fit is not added itself.
+        callbacks.append(LiveFitPlot(livefit, ax=ax, color="tab:red"))
+    else:
+        callbacks.append(livefit)
     return callbacks
 
 

@@ -3,7 +3,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from types import SimpleNamespace
 
+import matplotlib
+import matplotlib.pyplot as plt
 import numpy as np
+import pytest
 from bluesky import RunEngine
 from ophyd import Signal
 from ophyd.sim import SynAxis, SynSignal
@@ -136,3 +139,31 @@ def test_capillary_scan_simulated_profile() -> None:
     )
     assert result.fit_center is not None
     assert abs(result.fit_center) < 0.15
+
+
+@pytest.mark.parametrize(
+    ("scan", "make_bundle"),
+    [
+        (peak_scan, make_peak_bundle),
+        (valley_scan, make_valley_bundle),
+        (edge_scan, make_edge_bundle),
+        (capillary_scan, make_capillary_bundle),
+    ],
+)
+def test_plot_draws_data_and_fit(scan, make_bundle) -> None:
+    matplotlib.use("Agg")
+    plt.close("all")
+    results = []
+    for plot in (False, True):
+        sim = make_bundle()
+        results.append(scan(sim.motor, -1.0, 1.0, 41, RE=sim.RE, dets=[sim.detector], table=False, plot=plot))
+    without_plot, with_plot = results
+
+    (number,) = plt.get_fignums()
+    (ax,) = plt.figure(number).axes
+    data, fit = ax.lines[:2]
+    assert len(data.get_xdata()) == 41
+    expected = with_plot.fit_result.eval(x=np.asarray(fit.get_xdata()))
+    np.testing.assert_allclose(fit.get_ydata(), expected)
+    assert with_plot.fit_center == pytest.approx(without_plot.fit_center)
+    plt.close("all")
