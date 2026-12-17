@@ -72,9 +72,12 @@ the queue until the next start.
 Do this check whenever you have ventilated or used interactive mode, or when the
 queue stopped after a failure. Applying a configuration and measuring are two
 separate items in the queue. If the queue stopped between the two, the
-measurement is now first in line, and it runs with whatever state the instrument
-is in: another configuration, the detector parked by a vacuum plan, or the
-beamstop still out.
+measurement is now first in line, without its configuration.
+
+A measurement refuses to start, with a `ConfigNotAppliedError`, when its
+configuration was not the last one applied, when applying it failed, or when one of
+its motors was sent elsewhere since, for example by a vacuum plan. Nothing is
+measured then. The check below avoids that.
 
 Look at the first item:
 
@@ -91,14 +94,15 @@ qserver queue item get front
   qserver queue add plan front '{"name": "apply_config", "kwargs": {"config_id": 123, "config_root": "/home/ws8665-epics/data/configurations"}}'
   ```
 
-  For a [triangulation](operations.md#triangulation-protocol) series this is not
-  enough, because each point has its own detector position. Ask the maintainer.
+  If the item also shows `config_overrides`, as in a
+  [triangulation](operations.md#triangulation-protocol) series, add those values to
+  the `kwargs`, for example `"detx": 185.0, "beam_stop_out": True`. Write `True` with a capital T.
 - If it is anything else, such as `evacuate` or `ventilate`, find out why it is
   still there before starting.
 
-After starting, watch the `bluesky_RE` screen until the configuration has been
-applied. If that fails, stop the queue: when the queue is set to continue after
-failures (`ignore_failures` in `qserver status`), it goes on to the measurement.
+When the queue is set to continue after failures (`ignore_failures` in
+`qserver status`), a refused measurement is skipped and the queue goes on with the
+next item. Look in the history for measurements that have to be repeated.
 
 ## Adding measurements
 

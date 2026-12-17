@@ -22,7 +22,9 @@ def test_measure_yzstage_resolves_devices_from_qserver_namespace(tmp_path: Path,
     original_user_ns = dict(global_user_namespace.user_ns)
     try:
         global_user_namespace.set_user_namespace(user_ns=user_ns, use_ipython=False)
-        plan = measure_yzstage(root_path=tmp_path.as_posix(), ymd="20260312", batchnum=1, config_id=166)
+        plan = measure_yzstage(
+            root_path=tmp_path.as_posix(), ymd="20260312", batchnum=1, config_id=166, require_config=False
+        )
         RE(plan)
     finally:
         global_user_namespace.set_user_namespace(user_ns=original_user_ns, use_ipython=False)

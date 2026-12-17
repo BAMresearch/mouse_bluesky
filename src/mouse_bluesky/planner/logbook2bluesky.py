@@ -46,7 +46,7 @@ def build_plan_specs(
     """Build queue-ready plan specs from entries with scheduling and per-measurement config insertion."""
     compiled = compile_entries(entries, registry=registry)
     ordered = schedule(compiled)
-    with_configs = insert_apply_config_before_measurements(ordered)
+    with_configs = insert_apply_config_before_measurements(ordered, extra_apply_kwargs=apply_config_extra_kwargs)
     extra_apply_kwargs = dict(apply_config_extra_kwargs or {})
     extra_measurement_kwargs = dict(measurement_extra_kwargs or {})
     out: list[PlanSpec] = []

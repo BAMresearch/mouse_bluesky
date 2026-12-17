@@ -3602,6 +3602,20 @@ existing_plans:
         name: KEYWORD_ONLY
         value: 3
       name: sampleposition
+    - annotation:
+        type: '''dict[str, object] | None'''
+      default: None
+      kind:
+        name: KEYWORD_ONLY
+        value: 3
+      name: config_overrides
+    - annotation:
+        type: '''bool'''
+      default: 'True'
+      kind:
+        name: KEYWORD_ONLY
+        value: 3
+      name: require_config
     properties:
       is_generator: true
   mv:

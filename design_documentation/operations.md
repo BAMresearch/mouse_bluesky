@@ -99,7 +99,8 @@ configuration's detector and beamstop positions. This restore runs when the
 queue reaches it; stopping or failing earlier does not immediately restore
 the machine. To restart a point after another measurement or manual changes,
 include its preceding `apply_config` so its configuration and both overrides
-are re-established. Each point can be retried without repeating the series.
+are re-established. Each point carries its overrides as `config_overrides` and
+refuses to run without them. Each point can be retried without repeating the series.
 
 Find the data using run metadata `protocol="triangulation"`,
 `triangulation_index` (0-based), `triangulation_points` and

@@ -80,7 +80,7 @@ class MeasurementRig:
             raise self.measure_error
 
     def plan(self):
-        return measure_yzstage(root_path=self.root.as_posix(), namespace=self.namespace)
+        return measure_yzstage(root_path=self.root.as_posix(), namespace=self.namespace, require_config=False)
 
     def install_baseline(self):
         sd = bpp.SupplementalData()

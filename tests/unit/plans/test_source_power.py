@@ -64,7 +64,11 @@ def test_power_failure_leaves_no_measurement_output(tmp_path, source, config_id,
     RE.msg_hook = messages.append
 
     with pytest.raises(RuntimeError, match=generator.name) as exc:
-        RE(measure_yzstage(config_id=config_id, root_path=tmp_path.as_posix(), namespace=namespace))
+        RE(
+            measure_yzstage(
+                config_id=config_id, root_path=tmp_path.as_posix(), namespace=namespace, require_config=False
+            )
+        )
 
     message = str(exc.value)
     assert f"source power {source_power_w(voltage, current)} W" in message
@@ -110,7 +114,7 @@ def test_cu_measurement_checks_only_cu_once_before_shutter(tmp_path, monkeypatch
         yield from ()
 
     monkeypatch.setattr("mouse_bluesky.plans.atomic.mouse_eiger_measure", no_acquisition)
-    RE(measure_yzstage(config_id=123, root_path=tmp_path.as_posix(), namespace=namespace))
+    RE(measure_yzstage(config_id=123, root_path=tmp_path.as_posix(), namespace=namespace, require_config=False))
 
     reads = [(index, msg.obj) for index, msg in enumerate(messages) if msg.command == "read"]
     generator_reads = [(index, obj) for index, obj in reads if obj in (cu.voltage, cu.current, mo.voltage, mo.current)]

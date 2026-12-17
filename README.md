@@ -14,7 +14,7 @@ Operating the instrument? Start with the [operator guide](design_documentation/o
 - **Single-plan protocols**: queued as one Queue Server item; runnable interactively.
 - **Generator protocols**: compile to many measurement runs; reorderable within contiguous `collate=ALLOW` blocks.
 - **One measurement = one run** persisted to Tiled.
-- **apply_config before every measurement**: planner re-applies the requested config ahead of each `measure_yzstage` run.
+- **apply_config before every measurement**: planner re-applies the requested config ahead of each `measure_yzstage` run. A measurement refuses to run when its configuration is not in place.
 - **Triangulation protocol**: measures one sample at ordered detector distances, with the beamstop out, then re-applies the configuration.
 - **Debug snapshot per measurement**: emitted inside each measurement run (stream `snapshot`). Baseline is configured at the RunEngine level.
 

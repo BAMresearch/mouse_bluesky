@@ -55,7 +55,8 @@ flowchart LR
     Unknown parameters fail compilation, including during CLI validation.
   - Uses `numpy.linspace(start, stop, steps)` in that order. Each point carries
     `meta["apply_config_kwargs"] = {"detx": distance, "beam_stop_out": True}`.
-    Config insertion copies these to the point's preceding `apply_config`,
+    Config insertion copies these to the point's preceding `apply_config`, and to
+    the point itself as `config_overrides`,
     applying the full configuration with direct moves to the target distance
     and the live `beam_stop.out_position`.
   - Run `md` contains `protocol="triangulation"`, `triangulation_index` (0-based),

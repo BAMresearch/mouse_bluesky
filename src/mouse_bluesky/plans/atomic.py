@@ -40,9 +40,14 @@ def measure_yzstage_atomic(
     run_md: Mapping[str, object] | None = None,
     namespace: Mapping[str, object] | None = None,
     xray_generator: object | None = None,
+    beam_stop_position: float | None = None,
 ) -> Iterator:
-    """Run the low-level Y/Z stage measurement sequence inside an active run."""
-    in_position = beam_stop.bsr.position
+    """Run the low-level Y/Z stage measurement sequence inside an active run.
+
+    ``beam_stop_position`` is where the beamstop goes for the main exposure, by
+    default where it is when the plan starts.
+    """
+    in_position = beam_stop.bsr.position if beam_stop_position is None else beam_stop_position
 
     def sequence():
         yield from set_shutter(shutter, 1)

@@ -355,7 +355,7 @@ def test_active_mo_measurement_stays_strict_with_tolerant_baseline(baseline_run,
         failed_signal.online = False
 
     with pytest.raises(DisconnectedError, match=failed_signal.name):
-        RE(measure_yzstage(config_id=223, root_path=tmp_path.as_posix(), namespace=ns))
+        RE(measure_yzstage(config_id=223, root_path=tmp_path.as_posix(), namespace=ns, require_config=False))
 
     assert ns["mo_generator"].shutter.set_attempts == []
     assert docs == []
@@ -371,7 +371,7 @@ def test_cu_measurement_with_offline_mo_baseline_succeeds(baseline_run, tmp_path
         yield from ()
 
     monkeypatch.setattr("mouse_bluesky.plans.atomic.mouse_eiger_measure", no_acquisition)
-    RE(measure_yzstage(config_id=123, root_path=tmp_path.as_posix(), namespace=ns))
+    RE(measure_yzstage(config_id=123, root_path=tmp_path.as_posix(), namespace=ns, require_config=False))
 
     assert [doc["exit_status"] for name, doc in docs if name == "stop"] == ["success"]
     assert len(_baseline_events(docs)) == 2
