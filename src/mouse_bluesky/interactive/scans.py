@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from functools import partial
 from typing import Any
 
 import bluesky.plans as bp
+import numpy as np
 from bluesky import preprocessors as bpp
 from bluesky.callbacks import LiveTable
 from bluesky.callbacks.fitting import LiveFit, PeakStats
@@ -39,6 +41,65 @@ from .fit_models import (
 )
 from .results import ScanResult
 from .runtime import coerce_uid, resolve_default_detector, resolve_detector_field, resolve_run_engine
+
+InitGuess = Callable[[Sequence[float], Sequence[float]], dict[str, float]]
+
+
+# A fit that explains less than this fraction of the scatter in the data does not count as a success.
+MIN_EXPLAINED_VARIANCE = 0.5
+
+
+class _GuessingLiveFit(LiveFit):
+    """Live fit that takes its starting values from the data collected so far.
+
+    A fit that fails, for example on invalid counts, is recorded in ``error``
+    rather than raised: an exception in a callback would abort the scan.
+    """
+
+    def __init__(self, model: Any, y: str, x: str, guess: InitGuess, *, update_every: int | None) -> None:
+        super().__init__(model, y=y, independent_vars={"x": x}, update_every=update_every)
+        self._guess = guess
+        self.error: str | None = None
+
+    def update_fit(self) -> None:
+        self.error = None
+        try:
+            self.init_guess = self._guess(self.independent_vars_data["x"], self.ydata)
+            super().update_fit()
+        except Exception as exc:
+            self.result = None
+            self.error = str(exc)
+
+
+def _fit_status(livefit: _GuessingLiveFit, center: float | None, start: float, stop: float) -> tuple[bool, str | None]:
+    """Return whether a fit can be used, and why not.
+
+    lmfit reports success for any fit that converged, including one far away
+    from the data, or one to the noise of a scan that shows no feature.
+    """
+    result = livefit.result
+    if livefit.error is not None:
+        return False, f"The fit failed: {livefit.error}"
+    if result is None:
+        return False, f"No fit: {len(livefit.ydata)} points, at least {len(livefit.model.param_names)} needed."
+    if center is None or not min(start, stop) <= center <= max(start, stop):
+        return False, f"Fitted center {center} is outside the scan range."
+    y = np.asarray(livefit.ydata, dtype=float)
+    if result.nfree <= 0:
+        return False, f"Too few points to judge the fit: {len(y)} points, {result.nvarys} parameters."
+    scatter = float(np.var(y, ddof=1))
+    if scatter == 0 or 1.0 - result.redchi / scatter < MIN_EXPLAINED_VARIANCE:
+        return False, "The fit does not describe the data: the scan may show no feature of this kind."
+    return bool(result.success), result.message
+
+
+def _dip_center_of_mass(livefit: LiveFit) -> float | None:
+    """Return the center of mass of the missing counts; that of the counts themselves ignores a dip."""
+    x = np.asarray(livefit.independent_vars_data["x"], dtype=float)
+    y = np.asarray(livefit.ydata, dtype=float)
+    if len(y) == 0 or np.ptp(y) == 0:
+        return None
+    return float(np.average(x, weights=y.max() - y))
 
 
 def _build_callbacks(
@@ -132,7 +193,8 @@ def peak_scan(
     dets
         Detector or detectors. Defaults to the interactive `eiger` device.
     detector_field
-        Data field to fit and plot. Defaults to the single detector name.
+        Data field to fit and plot. Defaults to the one field that the
+        detectors mark as their main one (their hint).
     num
         Number of evenly spaced scan points.
     exposure_time
@@ -158,11 +220,11 @@ def peak_scan(
     x_name = motor.name
 
     model = peak_or_valley_model(profile)
-    livefit = LiveFit(
+    livefit = _GuessingLiveFit(
         model,
-        y=y_name,
-        independent_vars={"x": x_name},
-        init_guess=peak_or_valley_init_guess(profile, start=start, stop=stop, invert=False),
+        y_name,
+        x_name,
+        partial(peak_or_valley_init_guess, profile, invert=False),
         update_every=update_every,
     )
     peak_stats = PeakStats(x_name, y_name)
@@ -184,20 +246,23 @@ def peak_scan(
     )
 
     result = livefit.result
+    center = safe_param_value(result, "p_center")
     width = safe_param_value(result, "p_fwhm")
     if width is None and profile == "trapezoid":
         left = safe_param_value(result, "p_center1")
         right = safe_param_value(result, "p_center2")
         width = abs(right - left) if left is not None and right is not None else None
+        center = (left + right) / 2.0 if left is not None and right is not None else None
+    fit_success, fit_message = _fit_status(livefit, center, start, stop)
 
     return ScanResult(
         uid=uid,
         kind="peak",
         detector_field=y_name,
         motor_field=x_name,
-        fit_success=bool(getattr(result, "success", False)),
-        fit_message=getattr(result, "message", None),
-        fit_center=safe_param_value(result, "p_center"),
+        fit_success=fit_success,
+        fit_message=fit_message,
+        fit_center=center,
         com=getattr(peak_stats, "com", None),
         cen=getattr(peak_stats, "cen", None),
         width=width if width is not None else getattr(peak_stats, "fwhm", None),
@@ -243,11 +308,11 @@ def valley_scan(
     x_name = motor.name
 
     model = peak_or_valley_model(profile)
-    livefit = LiveFit(
+    livefit = _GuessingLiveFit(
         model,
-        y=y_name,
-        independent_vars={"x": x_name},
-        init_guess=peak_or_valley_init_guess(profile, start=start, stop=stop, invert=True),
+        y_name,
+        x_name,
+        partial(peak_or_valley_init_guess, profile, invert=True),
         update_every=update_every,
     )
     peak_stats = PeakStats(x_name, y_name)
@@ -269,21 +334,24 @@ def valley_scan(
     )
 
     result = livefit.result
+    center = safe_param_value(result, "p_center")
     width = safe_param_value(result, "p_fwhm")
     if width is None and profile == "trapezoid":
         left = safe_param_value(result, "p_center1")
         right = safe_param_value(result, "p_center2")
         width = abs(right - left) if left is not None and right is not None else None
+        center = (left + right) / 2.0 if left is not None and right is not None else None
+    fit_success, fit_message = _fit_status(livefit, center, start, stop)
 
     return ScanResult(
         uid=uid,
         kind="valley",
         detector_field=y_name,
         motor_field=x_name,
-        fit_success=bool(getattr(result, "success", False)),
-        fit_message=getattr(result, "message", None),
-        fit_center=safe_param_value(result, "p_center"),
-        com=getattr(peak_stats, "com", None),
+        fit_success=fit_success,
+        fit_message=fit_message,
+        fit_center=center,
+        com=_dip_center_of_mass(livefit),
         cen=getattr(peak_stats, "cen", None),
         width=width if width is not None else getattr(peak_stats, "fwhm", None),
         fit_result=result,
@@ -328,12 +396,8 @@ def edge_scan(
     x_name = motor.name
 
     model = edge_model(form=form)
-    livefit = LiveFit(
-        model,
-        y=y_name,
-        independent_vars={"x": x_name},
-        init_guess=edge_init_guess(start=start, stop=stop, direction=direction),
-        update_every=update_every,
+    livefit = _GuessingLiveFit(
+        model, y_name, x_name, partial(edge_init_guess, direction=direction), update_every=update_every
     )
     uid = _run_scan(
         resolved_RE,
@@ -355,14 +419,15 @@ def edge_scan(
     result = livefit.result
     center = safe_param_value(result, "edge_center")
     sigma = safe_param_value(result, "edge_sigma")
+    fit_success, fit_message = _fit_status(livefit, center, start, stop)
 
     return ScanResult(
         uid=uid,
         kind="edge",
         detector_field=y_name,
         motor_field=x_name,
-        fit_success=bool(getattr(result, "success", False)),
-        fit_message=getattr(result, "message", None),
+        fit_success=fit_success,
+        fit_message=fit_message,
         fit_center=center,
         com=center,
         cen=center,
@@ -405,13 +470,7 @@ def capillary_scan(
     x_name = motor.name
 
     model = capillary_model()
-    livefit = LiveFit(
-        model,
-        y=y_name,
-        independent_vars={"x": x_name},
-        init_guess=capillary_init_guess(start=start, stop=stop),
-        update_every=update_every,
-    )
+    livefit = _GuessingLiveFit(model, y_name, x_name, capillary_init_guess, update_every=update_every)
     uid = _run_scan(
         resolved_RE,
         kind="capillary",
@@ -435,14 +494,15 @@ def capillary_scan(
     mid_center = safe_param_value(result, "mid_center")
 
     width = abs(right - left) if left is not None and right is not None else None
+    fit_success, fit_message = _fit_status(livefit, mid_center, start, stop)
 
     return ScanResult(
         uid=uid,
         kind="capillary",
         detector_field=y_name,
         motor_field=x_name,
-        fit_success=bool(getattr(result, "success", False)),
-        fit_message=getattr(result, "message", None),
+        fit_success=fit_success,
+        fit_message=fit_message,
         fit_center=mid_center,
         com=mid_center,
         cen=mid_center,

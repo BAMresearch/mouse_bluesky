@@ -210,6 +210,9 @@ User-facing scan helpers support positional short forms:
 Shared runtime defaults:
 - RunEngine defaults to interactive `RE` if omitted.
 - Detector defaults to interactive `eiger` if omitted.
+- The data field defaults to the single hinted field of the detectors or, without a hint, to
+  the only field recorded. A field that is not recorded is refused before the scan starts.
+- A fit that fails does not abort the scan; `fit_message` gives the reason.
 
 ## Additional parameters parsing
 

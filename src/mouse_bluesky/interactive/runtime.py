@@ -46,15 +46,22 @@ def resolve_default_detector(dets: Sequence[Any] | Any | None) -> list[Any]:
 
 
 def resolve_detector_field(dets: Sequence[Any], detector_field: str | None) -> str:
-    """Resolve the detector field name used for fitting and plotting."""
-    if detector_field is not None:
-        return detector_field
-    if len(dets) != 1:
-        names = [getattr(det, "name", repr(det)) for det in dets]
-        raise ValueError(
-            f"`detector_field` must be provided when more than one detector is supplied. Received detectors={names!r}."
-        )
-    return str(dets[0].name)
+    """Resolve the data field used for fitting and plotting, and check that the detectors provide it.
+
+    The default is the field that the detector marks as its main one (its hint),
+    which the best-effort callback plots too. Without a hint, it is the only
+    field recorded. A detector's own name need not be one of its data fields.
+    """
+    available = [field for det in dets for field in det.describe()]
+    if detector_field is None:
+        candidates = [field for det in dets for field in getattr(det, "hints", {}).get("fields", [])] or available
+        if len(candidates) != 1:
+            raise ValueError(f"`detector_field` must be provided: choose from {candidates!r}.")
+        detector_field = str(candidates[0])
+
+    if detector_field not in available:
+        raise ValueError(f"Detector field {detector_field!r} is not recorded. Available fields: {available!r}.")
+    return detector_field
 
 
 def coerce_uid(uid: Any) -> Any:
