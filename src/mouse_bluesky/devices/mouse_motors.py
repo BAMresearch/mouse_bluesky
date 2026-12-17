@@ -93,6 +93,9 @@ class Slit(PseudoPositioner):  # Device
 # s3.wait_for_connection()
 
 
+OUT_POSITION_TOLERANCE_MM = 0.1
+
+
 class BeamStop(Device):
     """
     This device connects to the sample stage. Names are constructed by concatenation
@@ -108,8 +111,11 @@ class BeamStop(Device):
     bsz = Cpt(MouseEpicsMotor, "bsz")
 
     def move_out(self):
-        self.old_pos = self.bsr.user_readback.get()
-        return self.bsr.move(270)
+        position = self.bsr.user_setpoint.get()
+        if abs(position - self.out_position) > OUT_POSITION_TOLERANCE_MM:
+            # Already out, there is no position to come back to: keep the last one.
+            self.old_pos = position
+        return self.bsr.move(self.out_position)
 
     def move_in(self):
         return self.bsr.move(self.old_pos)
