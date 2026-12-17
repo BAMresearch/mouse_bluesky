@@ -217,6 +217,77 @@ def _try_resolve_dotted_name(name: str, *, namespace: Mapping[str, object] | Non
         return None
 
 
+# Setpoints closer than this count as unchanged, for motors without a larger retry deadband.
+SETPOINT_TOLERANCE = 1e-3
+BEAM_STOP_IN_OUT = "beam_stop.bsr"
+
+
+class ConfigNotAppliedError(RuntimeError):
+    """The instrument is not in the configuration that a measurement asks for."""
+
+
+@frozen
+class AppliedConfig:
+    """The configuration applied last, with the motor setpoints as it left them."""
+
+    config_id: int
+    detx: float | None
+    beam_stop_out: bool
+    setpoints: Mapping[str, tuple[object, float]]
+
+    def changed_motors(self) -> list[str]:
+        """Name the motors that were sent elsewhere since.
+
+        Setpoints are compared rather than readbacks, so that noise or a small
+        positioning error cannot stop a series. Measurements move the beamstop
+        in and out themselves, so that motor is left out.
+        """
+        return [
+            name
+            for name, (signal, setpoint) in self.setpoints.items()
+            if name != BEAM_STOP_IN_OUT and abs(_setpoint_value(signal) - setpoint) > _setpoint_tolerance(signal)
+        ]
+
+
+# Only valid for the process that moves the instrument: lost, on purpose, when the environment restarts.
+_applied_config: AppliedConfig | None = None
+
+
+def _setpoint_value(signal: object) -> float:
+    for name in ("user_setpoint", "setpoint"):
+        if hasattr(signal, name):
+            return float(getattr(signal, name).get())
+    return _readback_value(signal)
+
+
+def _setpoint_tolerance(signal: object) -> float:
+    retry_deadband = getattr(signal, "retry_deadband", None)
+    deadband = 0.0 if retry_deadband is None else abs(float(retry_deadband.get()))
+    return max(deadband, SETPOINT_TOLERANCE)
+
+
+def require_applied_config(config_id: int, *, detx: float | None = None, beam_stop_out: bool = False) -> float:
+    """Return the beamstop position of the applied configuration, or raise if it is not the one asked for.
+
+    ``detx`` and ``beam_stop_out`` are the overrides that ``apply_config`` must have been given.
+    """
+    applied = _applied_config
+    if applied is None:
+        problem = "none was applied since the environment was opened, or the last attempt did not finish"
+    elif applied.config_id != config_id:
+        problem = f"configuration {applied.config_id} was applied last"
+    elif (applied.detx, applied.beam_stop_out) != (None if detx is None else float(detx), beam_stop_out):
+        problem = f"it was applied with detx={applied.detx}, beam_stop_out={applied.beam_stop_out}"
+    elif changed := applied.changed_motors():
+        problem = f"these motors were moved since it was applied: {', '.join(changed)}"
+    else:
+        return applied.setpoints[BEAM_STOP_IN_OUT][1]
+    raise ConfigNotAppliedError(
+        f"Configuration {config_id} (detx={detx}, beam_stop_out={beam_stop_out}) is not in place: {problem}. "
+        "Run apply_config with these values first."
+    )
+
+
 class OptionalBaselineSignal:
     """Record unavailable generator readbacks as NaN without blocking a run."""
 
@@ -344,12 +415,18 @@ def apply_config(
     the live beam stop's ``out_position`` for the file's bsr setpoint.
     Both overrides are recorded in the audit run, including their defaults.
 
+    A successful application is remembered for ``require_applied_config``, which
+    ``measure_yzstage`` uses. Starting the plan forgets the previous one.
+
     Raises:
         FileNotFoundError: If the config file does not exist.
         KeyError: If required datasets are missing or a stage section is partial.
         NameError: If a mapped device root name cannot be resolved.
         RuntimeError: If an Eiger energy readback does not reach its target.
     """
+    global _applied_config
+    _applied_config = None
+
     config_file_path = Path(config_root) / f"{config_id}.nxs"
     source = source_settings_for_config_id(config_id)
     run_md = {
@@ -417,6 +494,15 @@ def apply_config(
         yield from bps.close_run(exit_status="fail", reason=str(exc))
         raise
     else:
+        _applied_config = AppliedConfig(
+            config_id=int(config_id),
+            detx=None if detx is None else float(detx),
+            beam_stop_out=bool(beam_stop_out),
+            setpoints={
+                signal_name: (resolved[path], _setpoint_value(resolved[path]))
+                for path, signal_name in ophyd_map.items()
+            },
+        )
         yield from bps.close_run()
 
 

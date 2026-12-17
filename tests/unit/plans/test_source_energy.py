@@ -146,7 +146,11 @@ def test_apply_config_round_trip_and_measurement_guard_are_idempotent(config_roo
         _assert_energy(detector, source)
         assert detector.writes == _expected_writes(source)
 
-        RE(measure_yzstage(root_path=(tmp_path / "data").as_posix(), config_id=config_id, namespace=namespace))
+        RE(
+            measure_yzstage(
+                root_path=(tmp_path / "data").as_posix(), config_id=config_id, namespace=namespace, require_config=False
+            )
+        )
         _assert_energy(detector, source)
         assert detector.writes == _expected_writes(source)  # Measurement added no energy writes.
 
@@ -252,7 +256,9 @@ def test_measurement_alone_corrects_energy_before_shutter_opens(tmp_path, monkey
         yield from ()
 
     monkeypatch.setattr("mouse_bluesky.plans.atomic.mouse_eiger_measure", no_acquisition)
-    RunEngine({})(measure_yzstage(root_path=tmp_path.as_posix(), config_id=config_id, namespace=namespace))
+    RunEngine({})(
+        measure_yzstage(root_path=tmp_path.as_posix(), config_id=config_id, namespace=namespace, require_config=False)
+    )
 
     assert energy_at_shutter_open == [(target.photon_energy_ev, target.threshold_energy_ev)]
     assert detector.writes == _expected_writes(target)
@@ -283,7 +289,9 @@ def test_measurement_energy_failure_opens_no_shutter_or_directory(tmp_path, monk
         )
 
     with pytest.raises(error, match=signal.name):
-        RunEngine({})(measure_yzstage(root_path=tmp_path.as_posix(), config_id=223, namespace=namespace))
+        RunEngine({})(
+            measure_yzstage(root_path=tmp_path.as_posix(), config_id=223, namespace=namespace, require_config=False)
+        )
 
     assert shutter_values == []
     assert list(tmp_path.iterdir()) == []

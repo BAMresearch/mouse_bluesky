@@ -44,6 +44,8 @@ Example: `FORBID, ALLOW×5, FORBID, ALLOW×4`
 
 **Rationale:** Queue execution can be interrupted and priority measurements can be inserted at the front. Re-applying the requested configuration before each measurement keeps resumed queue execution reproducible without relying on the worker's current machine state.
 
+**Safeguard:** A measurement refuses to run when its configuration is not in place, because the two queue items can be separated by a stop, a failure or manual work. It does not apply the configuration itself, so that every application stays visible as its own queue item and audit run.
+
 **Operational note:** redundant `apply_config` calls are expected to be cheap because unchanged motors should remain at or near their target positions.
 
 ## 6) Snapshot before every measurement as a stream, not a separate run

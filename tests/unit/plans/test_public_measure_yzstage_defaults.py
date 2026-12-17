@@ -42,7 +42,7 @@ def test_measure_yzstage_interactive_defaults_resolve_from_namespace(
 
     ns = _namespace(include_cu=True, include_mo=False)
 
-    plan = measure_yzstage(namespace=ns)
+    plan = measure_yzstage(namespace=ns, require_config=False)
     start = _run_start_doc(plan)
 
     assert start["proposal"] == "2026001"
@@ -56,7 +56,7 @@ def test_measure_yzstage_interactive_defaults_resolve_from_namespace(
 def test_measure_yzstage_none_ymd_uses_safe_sentinel(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MOUSE_DATA_ROOT", tmp_path.as_posix())
 
-    plan = measure_yzstage(namespace=_namespace(include_cu=True, include_mo=False), ymd=None)
+    plan = measure_yzstage(namespace=_namespace(include_cu=True, include_mo=False), ymd=None, require_config=False)
     start = _run_start_doc(plan)
 
     assert start["ymd"] == UNRESOLVED_YMD_SENTINEL
@@ -67,7 +67,7 @@ def test_measure_yzstage_legacy_generator_selection_uses_even_config_for_mo(
 ) -> None:
     monkeypatch.setenv("MOUSE_DATA_ROOT", tmp_path.as_posix())
 
-    plan = measure_yzstage(namespace=_namespace(include_cu=False, include_mo=True), config_id=266)
+    plan = measure_yzstage(namespace=_namespace(include_cu=False, include_mo=True), config_id=266, require_config=False)
     start = _run_start_doc(plan)
 
     assert start["config_id"] == 266
@@ -76,5 +76,5 @@ def test_measure_yzstage_legacy_generator_selection_uses_even_config_for_mo(
 def test_measure_yzstage_raises_on_missing_legacy_default_generator() -> None:
     ns = _namespace(include_cu=False, include_mo=True)
     with pytest.raises(ValueError, match="cu_generator"):
-        plan = measure_yzstage(namespace=ns, root_path="tests/data/mouse")
+        plan = measure_yzstage(namespace=ns, root_path="tests/data/mouse", require_config=False)
         RunEngine({})(plan)

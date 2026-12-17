@@ -103,6 +103,35 @@ Output:
 Rule:
 - `config_id` may be sourced from `plan.meta["config_id"]` or `plan.parameters["config_id"]`
 
+- overrides (`detx`, `beam_stop_out`) in `plan.meta["apply_config_kwargs"]` or
+  `apply_config_extra_kwargs` go to the inserted `apply_config` and, as `config_overrides`, to
+  the measurement
+
+### A measurement requires its configuration
+
+`apply_config` and `measure_yzstage` are separate queue items, so anything can happen
+between them. `apply_config` forgets the previous configuration when it starts, and after a
+success remembers its `config_id`, its overrides and the setpoints of the motors in the
+configuration (BASE, and GI when present).
+`measure_yzstage` raises `ConfigNotAppliedError`, before any read, write, directory, run or
+shutter command, unless:
+
+- `config_id` is the configuration applied last in this worker process. Reopening the
+  environment forgets it;
+- it was applied with the same `detx` and `beam_stop_out` as in `config_overrides`
+  (default: none);
+- those motors still have those setpoints, within their retry deadband or 0.001,
+  whichever is larger. Readbacks are not compared, so a positioning error cannot stop a
+  series.
+
+The beamstop's `bsr` motor is not checked, because measurements move it themselves. Instead,
+the main exposure uses its position from the applied configuration, also when a failed
+measurement or an operator left the beamstop out. A failed measurement can therefore be
+repeated without applying the configuration again.
+
+`require_config=False` turns the check off, for a measurement with the instrument as it is.
+The beamstop then returns to where it was when the plan started.
+
 ### Source energy and fail-stop behavior
 
 `apply_config` and `measure_yzstage` share the legacy source selection rule:
@@ -126,13 +155,13 @@ The audit run records `photon_energy_ev` and `threshold_energy_ev`. An energy
 write failure, timeout or readback mismatch stops execution and closes that
 audit run with `exit_status="fail"`; measurement must not continue.
 `measure_yzstage` repeats the same energy guard before allocating its sequence
-directory or opening the shutter, including when called without `apply_config`.
+directory or opening the shutter, including when called with `require_config=False`.
 An energy failure there leaves the shutter unopened and creates no sequence
 directory. When `apply_config` already set the energies, the guard adds no writes.
 
 Before the energy guard, `measure_yzstage` reads the active generator's voltage
 and current and requires finite power of at least 90% of nominal (Cu 27 W,
-Mo 45 W). The order is power check, energy guard, sequence directory, then run.
+Mo 45 W). The order is configuration check, power check, energy guard, sequence directory, then run.
 A failed power check stops the queue and leaves nothing behind: no detector
 writes, sequence directory, run documents or shutter commands. Read failures
 propagate unchanged.

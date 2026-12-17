@@ -12,6 +12,7 @@ from mouse_bluesky.processing_marker import UNRESOLVED_YMD_SENTINEL
 from mouse_bluesky.settings import Settings
 
 from .atomic import measure_yzstage_atomic
+from .configure import require_applied_config
 from .sequence import allocate_sequence_dir
 from .snapshot import snapshot_state
 from .source import check_source_power, source_settings_for_config_id
@@ -89,13 +90,23 @@ def measure_yzstage(
     snapshot_signals=(),
     sample_exposure_time: float = 600,
     sampleposition: dict[str, float] | None = None,
+    config_overrides: dict[str, object] | None = None,
+    require_config: bool = True,
 ) -> Iterator:
     """Open one run, capture metadata/snapshot, and execute the atomic measurement.
 
     `ymd` defaults to an impossible-date sentinel rather than today's date so
     underspecified runs do not pollute an existing daily dataset. Source
     selection currently follows the legacy config-id convention implemented by
-    `source_settings_for_config_id`. The active source must first produce at
+    `source_settings_for_config_id`.
+
+    The configuration must be in place: `apply_config` must have applied
+    `config_id` last, with the same `config_overrides` (``detx``,
+    ``beam_stop_out``), and its motors must not have been sent elsewhere since.
+    Otherwise `ConfigNotAppliedError` is raised before anything else happens.
+    The beamstop's position for the main exposure comes from that configuration.
+    With ``require_config=False``, the instrument is used as it is, and the
+    beamstop returns to where it was. The active source must then produce at
     least 90% of nominal power (Cu 27 W, Mo 45 W), then detector energies are
     verified, then a sequence directory is allocated and the run is opened.
     A failed power check leaves no detector writes, directory, run or shutter
@@ -110,6 +121,9 @@ def measure_yzstage(
     cleanup. A failed best-effort close warns that the shutter is unconfirmed.
     """
     refuse_identity_keys(md)
+    beam_stop_position = None
+    if require_config:
+        beam_stop_position = require_applied_config(int(config_id), **(config_overrides or {}))
     if root_path is None:
         root_path = Settings.from_env().root_path.as_posix()
     ymd = _resolve_measurement_ymd(ymd)
@@ -169,6 +183,7 @@ def measure_yzstage(
             run_md=run_md,
             namespace=namespace,
             xray_generator=xray_generator,
+            beam_stop_position=beam_stop_position,
         )
 
         # Optional: mark success

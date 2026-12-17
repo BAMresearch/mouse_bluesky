@@ -92,6 +92,7 @@ def test_measure_yzstage_writes_im_craw_next_to_detector_data(
         namespace=ns,
         sampleposition={"ysam": 1.2, "zsam": -0.4},
         sample_exposure_time=33.0,
+        require_config=False,
     )
     RunEngine({})(plan)
 

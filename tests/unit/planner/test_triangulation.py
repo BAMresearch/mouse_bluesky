@@ -225,7 +225,7 @@ def test_extra_config_kwargs_preserve_inserted_point_overrides():
     assert specs[2].kwargs == {"config_root": "/global", "config_id": 123, "detx": -130.0, "beam_stop_out": True}
 
 
-def test_insertion_copies_overrides_without_changing_measurement():
+def test_insertion_gives_the_overrides_to_configuration_and_measurement():
     spec = PlanSpec(
         "measure_yzstage",
         kwargs={"config_id": 123},
@@ -233,10 +233,23 @@ def test_insertion_copies_overrides_without_changing_measurement():
             "apply_config_kwargs": {"detx": 500.0, "beam_stop_out": True},
         },
     )
-    config, unchanged = insert_apply_config_before_measurements([spec], extra_apply_kwargs={"detx": 99})
+    config, measurement = insert_apply_config_before_measurements([spec], extra_apply_kwargs={"detx": 99})
     assert config.kwargs == {"config_id": 123, "detx": 500.0, "beam_stop_out": True}
-    assert unchanged is spec
+    assert measurement.kwargs == {
+        "config_id": 123,
+        "config_overrides": {"detx": 500.0, "beam_stop_out": True},
+    }
+    assert spec.kwargs == {"config_id": 123}
     assert config.kwargs is not spec.meta["apply_config_kwargs"]
+
+
+def test_global_override_reaches_configuration_and_measurement():
+    config, measurement = insert_apply_config_before_measurements(
+        [PlanSpec("measure_yzstage", kwargs={"config_id": 123})],
+        extra_apply_kwargs={"config_root": "/global", "config_id": 160, "detx": 185.0},
+    )
+    assert config.kwargs == {"config_id": 123, "config_root": "/global", "detx": 185.0}
+    assert measurement.kwargs == {"config_id": 123, "config_overrides": {"detx": 185.0}}
 
 
 @pytest.mark.parametrize(
@@ -254,18 +267,20 @@ def test_cli_validate_rejects_invalid_protocol_parameters_without_connections(mo
         cli.main(["validate", "unused.xlsx", "projects"])
 
 
-def test_queue_server_accepts_override_parameters_and_restore_without_loading_startup():
+@pytest.mark.parametrize("plan", [apply_config, measure_yzstage])
+def test_queue_server_accepts_override_parameters_and_restore_without_loading_startup(plan):
     plans = yaml.safe_load(Path("qserver_profile/profile_mouse/startup/existing_plans_and_devices.yaml").read_text())[
         "existing_plans"
     ]
-    registered = plans["apply_config"]
-    assert registered["module"] == "mouse_bluesky.plans.configure"
+    registered = plans[plan.__name__]
+    assert registered["module"] == plan.__module__
     assert registered["properties"]["is_generator"] is True
     params = {p["name"]: p for p in registered["parameters"]}
-    signature = inspect.signature(apply_config)
+    signature = inspect.signature(plan)
     assert list(params) == list(signature.parameters)
     for name, parameter in signature.parameters.items():
-        assert params[name]["annotation"]["type"] == repr(parameter.annotation)
+        if parameter.annotation is not inspect.Parameter.empty:
+            assert params[name]["annotation"]["type"] == repr(parameter.annotation)
         assert params[name]["kind"] == {"name": "KEYWORD_ONLY", "value": 3}
         if parameter.default is inspect.Parameter.empty:
             assert "default" not in params[name]
