@@ -182,7 +182,7 @@ an error. An error means the same as above: do not open the chamber or start the
 queue, but find out why first. These commands do not touch the queue.
 
 Both plans close the shutters and move the detector away, so start again from
-[step 1](#1-apply-the-alignment-configuration) if you continue with an alignment.
+[step 1](#1-set-up-the-instrument) if you continue with an alignment.
 
 To ventilate at the end of a series, for example overnight, add it to the back of
 the queue instead:
@@ -206,66 +206,50 @@ qserver queue stop
 qserver-console
 ```
 
-### 1. Apply the alignment configuration
+### 1. Set up the instrument
+
+```python
+RE(prepare_alignment())
+```
+
+When it is done, the **shutter is open** and you can scan. The plan:
+
+1. checks that the source has at least 90% of its power, and stops if not;
+2. closes the shutters of both sources;
+3. applies the alignment configuration, with the beamstop out. It does not move the
+   y/z sample stage;
+4. sets the detector exposure time to 1 s per point, to keep the scan quick;
+5. sets the region of interest (ROI) of the detector, the region whose total counts
+   the scans plot, to the area around the direct beam. Grazing-incidence work may
+   have left it elsewhere;
+6. opens the shutter.
 
 Align with the source that you are going to measure with. The configuration puts
 that source in place:
 
-| Source | Configuration | Shutter |
+| Source | Configuration | Command |
 |---|---|---|
-| copper | 123 | `cu_generator.shutter` |
-| molybdenum | probably 223; to be confirmed once the source is back | `mo_generator.shutter` |
+| copper | 123 | `RE(prepare_alignment())` |
+| molybdenum | probably 223; to be confirmed once the source is back | `RE(prepare_alignment(223))` |
 
-The steps below are for copper. For molybdenum, use the other configuration and the
-other shutter throughout.
+Configuration 123 is recommended for alignment with copper. It has a lot of flux,
+so scans are fast, and a large beam, so you are more likely to see the sample or its
+holder partly shading the beam.
 
-```python
-RE(apply_config(config_id=123, config_root='/home/ws8665-epics/data/configurations'))
-```
-
-This moves the motors and the beamstop to the positions of that configuration, if
-they are not there yet. It does not move the sample stage.
-
-Configuration 123 is recommended for alignment with copper. It has a lot of flux, so scans are
-fast, and a large beam, so you are more likely to see the sample or its holder
-partly shading the beam.
-
-### 2. Move the beamstop out
+The exposure time and the region can be changed, for example:
 
 ```python
-beam_stop.move_out()
+RE(prepare_alignment(123, exposure_time=0.5, roi=(400, 300, 200, 200)))
 ```
 
-To bring it back, apply the configuration again. Do not rely on
-`beam_stop.move_in()`: if `move_out()` was called twice, `move_in()` leaves the
-beamstop out.
+The region is given in pixels, as (min x, min y, size x, size y).
 
-### 3. Check the detector region
-
-The scans plot the total counts in one region of interest (ROI) of the detector.
-After grazing-incidence work, this region may be wrong for alignment. Set it from a
-second terminal, with one command per value:
-
-```bash
-caput eiger:ROIStat1:1:MinX 400
-caput eiger:ROIStat1:1:MinY 300
-caput eiger:ROIStat1:1:SizeX 200
-caput eiger:ROIStat1:1:SizeY 200
-```
-
-### 4. Open the shutter
-
-```python
-RE(bps.mv(cu_generator.shutter, 1))
-```
-
-### 5. Scan a sample motor
+### 2. Scan a sample motor
 
 The sample stage has two motors to scan: `sample_stage_yz.y` (horizontal) and
-`sample_stage_yz.z`. Use a short exposure of 1 s per point to keep the scan quick:
+`sample_stage_yz.z`:
 
 ```python
-RE(ad_configure_exposure(eiger, exposure_time=1))
 RE(scan([eiger], sample_stage_yz.y, -30, -20, 21), [bec])
 ```
 
@@ -301,14 +285,15 @@ The last two numbers in the call are the number of points and the exposure time 
 the data before using its result. See the
 [README](../README.md#mouse_bluesky-interactive-scans).
 
-### 6. Close the shutter and return to the queue
-
-Close the shutter, then apply the configuration again to bring the beamstop back:
+### 3. Close the shutter and return to the queue
 
 ```python
-RE(bps.mv(cu_generator.shutter, 0))
-RE(apply_config(config_id=123, config_root='/home/ws8665-epics/data/configurations'))
+RE(finish_alignment())
 ```
+
+This closes the shutters and applies the configuration again, which brings the
+beamstop back. After an alignment with molybdenum, give the same configuration
+number as at the start, for example `RE(finish_alignment(223))`.
 
 Then leave with **Ctrl-D** and confirm with `y` or Enter. **Do not type `quit()`.**
 Before you start the queue, look at its first item; see

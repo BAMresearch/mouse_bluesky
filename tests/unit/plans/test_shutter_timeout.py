@@ -3,7 +3,9 @@ from pathlib import Path
 from time import monotonic
 
 import pytest
+from bluesky import RunEngine
 from bluesky.utils import FailedStatus
+from ophyd import Signal
 from ophyd.status import Status
 from ophyd.utils import StatusTimeoutError
 
@@ -91,3 +93,27 @@ def test_interactive_shutter_plans_use_timed_helper():
         assert ast.unparse(call.args[0]) == "cu_generator.shutter"
         assert ast.literal_eval(call.args[1]) == value
     assert "bps.mv(cu_generator.shutter" not in source
+
+
+class UnconfirmedShutter(Signal):
+    """Keep an opening request pending: the readback never shows an open shutter."""
+
+    def __init__(self):
+        super().__init__(name="shutter", value=0)
+        self.writes = []
+
+    def put(self, value, **kwargs):
+        self.writes.append(value)
+        super().put(0, **kwargs)
+
+
+def test_best_effort_close_is_sent_while_opening_is_still_pending(capsys):
+    shutter = UnconfirmedShutter()
+    opening = shutter.set(1, timeout=0.5)
+
+    RunEngine({})(shutter_plans.close_shutter_best_effort(shutter, "cu_generator"))
+
+    assert shutter.writes == [1, 0]
+    assert "could not confirm cu_generator shutter closed" in capsys.readouterr().out
+    with pytest.raises(Exception, match="(?i)time"):
+        opening.wait(timeout=5)
