@@ -14,9 +14,10 @@ from tiled.client import from_uri
 # RE is expected to exist (defined in 01_re.py)
 # RE  # noqa: F821
 
-uri = "https://tiled.scicat65.ddnss.de"  # os.environ.get("TILED_URI") does not work
+uri = "https://megatiled.fb65.srv64.de"  # os.environ.get("TILED_URI") does not work
 # key = os.environ.get("TILED_API_KEY")
-with open("/home/ws8665-epics/.tiled_api.key", "r") as f:
+# service key of the Run Engine, with write access; see design_documentation/operations.md
+with open("/home/ws8665-epics/.megatiled_writer.key", "r") as f:
     key = f.read().strip()
 
 if not uri:

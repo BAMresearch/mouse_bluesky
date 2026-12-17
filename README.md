@@ -195,7 +195,7 @@ mouse-bluesky enqueue /path/to/logbook.xlsx /path/to/projects --zmq tcp://127.0.
 
 ```bash
 mouse-bluesky tiled-replay ~/data/tiled_backup_buffer \
-  --uri https://tiled.scicat65.ddnss.de --api-key-file ~/.tiled_api.key
+  --uri https://megatiled.fb65.srv64.de --api-key-file ~/.megatiled_writer.key
 ```
 
   See [Replaying backups after a Tiled outage](design_documentation/operations.md#replaying-backups-after-a-tiled-outage).

@@ -23,7 +23,7 @@ refuse() {
 ett_dir=${ETT_DIR:-$HOME/code/event_timeline_tiled}
 compose=$HOME/.local/bin/docker-compose
 conf=$HOME/.config/mouse-dashboard
-tiled_key=$HOME/.tiled_api.key
+tiled_key=$HOME/.megatiled_reader.key
 queue_key=$HOME/.config/mouse-http-server/dashboard.key
 admin_password=$conf/grafana-admin.password
 viewer_password=$conf/grafana-viewer.password
@@ -66,8 +66,8 @@ check_secret "$admin_password"
 unset COMPOSE_FILE COMPOSE_PROFILES COMPOSE_ENV_FILES COMPOSE_PROJECT_NAME
 
 export DOCKER_HOST="unix://$socket"
-export ETT_TILED_URL=https://tiled.scicat65.ddnss.de
-# Interim: the RE's own key, because single-user Tiled has no read-only keys.
+export ETT_TILED_URL=https://megatiled.fb65.srv64.de
+# A read-only service key of the dashboard's own, not the RE's.
 export ETT_TILED_KEY_FILE=$tiled_key
 export ETT_QUEUE_KEY_FILE=$queue_key
 export ETT_QUEUES=MOUSE=http:http://127.0.0.1:60610

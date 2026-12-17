@@ -74,7 +74,7 @@ def launcher(tmp_path, monkeypatch):
         "viewer": secrets.token_hex(16),
     }
     paths = {
-        "tiled": home / ".tiled_api.key",
+        "tiled": home / ".megatiled_reader.key",
         "queue": home / ".config/mouse-http-server/dashboard.key",
         "admin": home / ".config/mouse-dashboard/grafana-admin.password",
         "viewer": home / ".config/mouse-dashboard/grafana-viewer.password",
@@ -118,7 +118,7 @@ def test_start_runs_the_host_stack_on_loopback(launcher):
     assert call["env"] == {
         "DOCKER_HOST": f"unix://{launcher.runtime}/podman/podman.sock",
         "DOCKER_BUILDKIT": None,
-        "ETT_TILED_URL": "https://tiled.scicat65.ddnss.de",
+        "ETT_TILED_URL": "https://megatiled.fb65.srv64.de",
         "ETT_TILED_KEY_FILE": str(launcher.paths["tiled"]),
         "ETT_QUEUE_KEY_FILE": str(launcher.paths["queue"]),
         "ETT_QUEUES": "MOUSE=http:http://127.0.0.1:60610",
