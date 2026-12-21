@@ -115,7 +115,7 @@ it names, and `/var/backups/ws8665-backup` for the package lists.
 ## First runs on WS8665
 
 Installed on 2026-12-21. The first run, started by hand, read 705,250 files (55.7 GiB) in
-29 minutes and stored 14.6 GiB on the share. The two earlier attempts failed because Ubuntu's
-restic was too old and because the service had no cache folder (both fixed above). The timer runs
+29 minutes and stored 14.6 GiB on the share. Before that, the dry run failed because Ubuntu's
+restic was too old, and the service failed because it had no cache folder (both fixed above). The timer runs
 it nightly from then on. Still to confirm: how much the nightly runs add, a test restore, and that
 restic keeps working on the CIFS share over time. Watch the runs with `journalctl -u ws8665-backup.service`.
