@@ -1,0 +1,5 @@
+NAME=source_cu
+PORT=4053
+HOST=WS8665
+USER=ws8665-epics
+EXEC="$CHDIR/startup.sh"

@@ -1,0 +1,5 @@
+NAME=Trinamic_TMCL_IOC
+PORT=4051
+HOST=WS8665
+USER=ws8665-epics
+EXEC="$CHDIR/startup.sh"

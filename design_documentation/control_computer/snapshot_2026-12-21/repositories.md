@@ -36,8 +36,8 @@
 
 | Path | Remote | Branch | Commit | Local changes |
 |---|---|---|---|---|
-| `~/code/logbook2mouse` | git@github.com:BAMresearch/logbook2mouse.git | use_areaDetector_ioc | 843e731 (2026-07-03) | 203, mostly generated measurement scripts |
-| `~/code/mouse-alignment-routines` | https://github.com/ahoermann/mouse-alignment-routines.git | main | 5c4e67c (2025-02-14) | `alignment.py` modified |
+| `~/code/logbook2mouse` | git@github.com:BAMresearch/logbook2mouse.git | use_areaDetector_ioc | 843e731 (2026-07-03) | 203 entries in `git status`; the first twenty are untracked generated scripts |
+| `~/code/mouse-alignment-routines` | https://github.com/ahoermann/mouse-alignment-routines.git | main | 5c4e67c (2025-02-14) | 2: `alignment.py` modified, `.venv/` untracked |
 | `~/scan-using-epics-ioc` | git@git.bam.de:ahoerman/scan-using-epics-ioc.git | | a79a274 (2025-01-09) | scan output in the working tree |
 | `~/beam_optimization` | git@git.bam.de:ahoerman/beam_optimization.git | main | f6462bd (2026-08-26) | logs, images and its environment untracked |
 | `~/code/mako_surface_snapshots` | git@github.com:ahoermann/mako_surface_snapshots.git | main | ddaa921 (2026-03-25) | 3 |
