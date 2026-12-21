@@ -118,5 +118,4 @@ Installed on 2026-12-21. The first run, started by hand, read 705,250 files (55.
 29 minutes and stored 14.6 GiB on the share. The two earlier attempts failed because Ubuntu's
 restic was too old and because the service had no cache folder (both fixed above). The timer runs
 it nightly from then on. Still to confirm: how much the nightly runs add, a test restore, and that
-restic works on the CIFS share over time (it sets files read-only, which the share's fixed file
-modes ignore). Watch the runs with `journalctl -u ws8665-backup.service`.
+restic keeps working on the CIFS share over time. Watch the runs with `journalctl -u ws8665-backup.service`.
