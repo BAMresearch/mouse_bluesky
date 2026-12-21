@@ -278,11 +278,15 @@ By path only. None of these is in a repository; after a reinstall each has to be
 - Measurement data are kept long-term on vsi-db (step 6 above). The instrument configurations are on
   vsi-db too.
 - Most code is in remote repositories, but not all: see `repositories.md` and the findings.
-- **Nightly backup to vsi-db (from 2026-12, once installed).** [deploy/ws8665_backup/](../deploy/ws8665_backup/README.md)
+- **Nightly backup to vsi-db (running since 2026-12-21).** [deploy/ws8665_backup/](../deploy/ws8665_backup/README.md)
   backs up the home directory without `~/data`, `/etc`, `/root`, `/usr/local/bin` and
   `/usr/local/sbin` with restic, encrypted and versioned, to a repository on vsi-db, together with
   lists of the packages, units, IOCs and Python environments. The repository's password must also be
   kept outside WS8665.
+  The first run (2026-12-21, by hand) read 705,250 files, 55.7 GiB, in 29 minutes. After
+  de-duplication and compression it stored 14.6 GiB on vsi-db. Python environments are probably most
+  of that. The nightly runs should add much less: compare the "Added to the repository" line in
+  `journalctl -u ws8665-backup.service`.
 
 ## Restore procedure
 
