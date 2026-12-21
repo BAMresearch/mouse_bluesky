@@ -86,6 +86,12 @@ sudo systemctl enable --now ws8665-backup.timer
 systemctl list-timers ws8665-backup.timer
 ```
 
+The unit sets `RESTIC_CACHE_DIR=/var/cache/ws8665-backup`, and it must. A system service has no
+`HOME`, and without a cache folder restic stops with "unable to locate cache directory". The same
+check works by hand under `sudo` because `sudo` sets `HOME`, so it doesn't show the problem.
+After changing the unit file, install it again and run `sudo systemctl daemon-reload`.
+`systemctl show ws8665-backup.service -p Environment` shows the setting systemd uses.
+
 ## Checking and restoring
 
 ```bash

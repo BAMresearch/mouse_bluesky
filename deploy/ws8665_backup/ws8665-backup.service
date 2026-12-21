@@ -9,8 +9,8 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/ws8665-backup
-# A system service has no HOME: give restic's cache (the repository index) a fixed place,
-# or every run re-reads the index from the share.
+# Required: a system service has no HOME, and without a cache folder restic 0.20.0 stops
+# with "unable to locate cache directory" (seen on WS8665 on 2026-12-21).
 CacheDirectory=ws8665-backup
 Environment=RESTIC_CACHE_DIR=/var/cache/ws8665-backup
 # Measurements may run at night: stay out of their way.
