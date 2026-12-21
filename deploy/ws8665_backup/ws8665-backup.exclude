@@ -12,6 +12,10 @@
 /home/ws8665-epics/.local/share/containers/storage/overlay-images
 /home/ws8665-epics/.local/share/containers/storage/overlay-layers
 /home/ws8665-epics/.local/share/Trash
+/home/ws8665-epics/.vscode-server
+# Temporary detector frames of the older methods (scan-using-epics-ioc, beam_optimization), about
+# 8.6 GiB on 2026-12-21; they would add new frames to every night's backup.
+/home/ws8665-epics/**/tmp_detector_data
 # The old tarballs of the home directory (23 GB and 7 GB), superseded by this backup.
 /home/ws8665-epics/backup_ws8665-epics_home_20260320.tgz
 /home/ws8665-epics/epics_home.tgz
