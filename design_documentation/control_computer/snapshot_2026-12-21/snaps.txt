@@ -1,0 +1,21 @@
+# Snapshot of WS8665, 2026-12-21, collected read-only. See README.md in this folder.
+Name                       Version                         Rev    Tracking         Publisher       Notes
+astral-uv                  0.13.15                         1885   latest/stable    lengau*         classic
+bare                       1.0                             5      latest/stable    canonical**     base
+chromium                   159.0.8154.58                   3614   latest/stable    canonical**     -
+core20                     20261023                        3015   latest/stable    canonical**     base
+core22                     20261106                        3177   latest/stable    canonical**     base
+core24                     20261106                        2322   latest/stable    canonical**     base
+core26                     20261117                        848    latest/stable    canonical**     base
+cups                       2.4.21-2                        1321   latest/stable    openprinting**  -
+firefox                    162.0.1-1                       9372   latest/stable/…  mozilla**       -
+gnome-3-38-2004            0+git.efb213a                   143    latest/stable/…  canonical**     -
+gnome-42-2204              0+git.4982e7b-sdk0+git.69b626a  263    latest/stable/…  canonical**     -
+gnome-46-2404              0+git.b31ceab-sdk0+git.ef6f7e9  184    latest/stable    canonical**     -
+gnome-core26               0+git.d122561-sdk0+git.6fd1907  40     latest/stable    canonical**     -
+gtk-common-themes          0.1-81-g442e511                 1535   latest/stable/…  canonical**     -
+mesa-2404                  25.2.8-snap288                  1839   latest/stable    canonical**     -
+mesa-2604                  26.0.3-snap278                  123    latest/stable    canonical**     -
+snap-store                 0+git.5534399d                  1468   latest/stable/…  canonical**     -
+snapd                      2.78                            28332  latest/stable    canonical**     snapd
+snapd-desktop-integration  0.9                             391    latest/stable/…  canonical**     -

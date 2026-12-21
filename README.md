@@ -59,6 +59,7 @@ pytest
 - `design_documentation/operations.md`
 - `design_documentation/contracts.md`
 - `design_documentation/testing.md`
+- `design_documentation/control_computer.md` (what runs on WS8665, and how to rebuild it)
 
 ## Beamline deployment
 

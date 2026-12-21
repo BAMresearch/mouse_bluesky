@@ -1,0 +1,11 @@
+file "$(TOP)/db/basic_asyn_motor.db"
+{
+pattern
+ {        P,  N,         M,        DTYP,       PORT, ADDR,       DESC, EGU, DIR, VELO, VBAS, ACCL, BDST, BVEL, BACC,      MRES, PREC, DHLM, DLLM}
+ {newport1:,  1, "pitchgi", "asynMotor", "SMC100_1",    0,  "BGS50PP", deg, Pos,    8,    0,   .2,   .2,   .5,   .2, 4.845e-05,    6,   30,  -29}
+ {newport1:,  2,  "rollgi", "asynMotor", "SMC100_2",    1,  "BGS80PP", deg, Pos,    8,    0,   .2,   .2,   .5,   .2,   5.0e-05,    6,   45,  -44}
+ {newport1:,  3,   "yawgi", "asynMotor", "SMC100_3",    2, "URS100PP", deg, Pos,    8,    0,   .2,   .2,   .5,   .2,   0.00005,    6,   90,   0}
+ {newport1:,  4,    "ysam", "asynMotor", "SMC100_4",    3, "UTS150PP",  mm, Neg,    8,    0,   .2,   .2,   .5,   .2,   0.00005,    6,   76,  -74}
+ {newport1:,  5,    "zsam", "asynMotor", "SMC100_5",    4, "UTS150PP",  mm, Neg,    8,    0,   .2,   .2,   .5,   .2,   0.00005,    6,   76,  -74}
+ {newport1:,  6,   "yheavy","asynMotor", "SMC100_6",    5, "UTS150PP",  mm, Pos,    8,    0,   .2,   .2,   .5,   .2,   0.00005,    6,   76,  -74}
+}

@@ -1,0 +1,16 @@
+# Snapshot of WS8665, 2026-12-21, collected read-only. See README.md in this folder.
+deb http://de.archive.ubuntu.com/ubuntu/ jammy main restricted
+deb http://de.archive.ubuntu.com/ubuntu/ jammy-updates main restricted
+deb http://de.archive.ubuntu.com/ubuntu/ jammy universe
+deb http://de.archive.ubuntu.com/ubuntu/ jammy-updates universe
+deb http://de.archive.ubuntu.com/ubuntu/ jammy multiverse
+deb http://de.archive.ubuntu.com/ubuntu/ jammy-updates multiverse
+deb http://de.archive.ubuntu.com/ubuntu/ jammy-backports main restricted universe multiverse
+deb http://security.ubuntu.com/ubuntu jammy-security main restricted
+deb http://security.ubuntu.com/ubuntu jammy-security universe
+deb http://security.ubuntu.com/ubuntu jammy-security multiverse
+deb https://ppa.launchpadcontent.net/criu/ppa/ubuntu/ jammy main
+deb https://ppa.launchpadcontent.net/deadsnakes/ppa/ubuntu/ jammy main
+deb [signed-by=/etc/apt/keyrings/devel__kubic__libcontainers__unstable.gpg] https://download.opensuse.org/repositories/devel:/kubic:/libcontainers:/unstable/xUbuntu_22.04 /
+deb [signed-by=/etc/apt/keyrings/rundeck.gpg] https://packages.rundeck.com/pagerduty/rundeck/any/ any main
+deb-src [signed-by=/etc/apt/keyrings/rundeck.gpg] https://packages.rundeck.com/pagerduty/rundeck/any/ any main

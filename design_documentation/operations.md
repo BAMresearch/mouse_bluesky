@@ -765,6 +765,8 @@ them. It reads `procpipeline` from the logbook as before.
   - because each measurement is one run, partial progress remains in Tiled.
 - If configuration is mismatched:
   - recommended: add a lightweight “expected config id” guard to fail early.
+- If the control computer itself fails, rebuild it with
+  [control_computer.md](control_computer.md#restore-procedure).
 
 ## Recommended minimal CLI entrypoints (optional)
 

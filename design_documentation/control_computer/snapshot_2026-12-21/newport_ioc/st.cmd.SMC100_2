@@ -1,0 +1,29 @@
+#errlogInit(5000)
+< /home/ws8665-epics/synApps/synapps/support/motor-R7-3-1/modules/motorNewport/iocs/newportIOC/iocBoot/iocNewport/envPaths
+# Tell EPICS all about the record types, device-support modules, drivers,
+# etc.
+dbLoadDatabase("/home/ws8665-epics/synApps/synapps/support/motor-R7-3-1/modules/motorNewport/iocs/newportIOC/dbd/newport.dbd")
+newport_registerRecordDeviceDriver(pdbbase)
+
+### Motors
+dbLoadTemplate "motor.substitutions.SMC100_2"
+
+### Serial port setup
+#drvAsynSerialPortConfigure("serial1", "/dev/ttyS0", 0, 0, 0)
+drvAsynIPPortConfigure("newport1", "172.17.1.14:4007", 0, 0, 0)
+#asynSetOption(serial1,0,baud,57600)
+#asynOctetSetInputEos("serial1",0,"\r\n")
+#asynOctetSetOutputEos("serial1",0,"\r\n")
+asynOctetSetInputEos("newport1",0,"\r\n")
+asynOctetSetOutputEos("newport1",0,"\r\n")
+
+### Newport SMC100 support
+# (driver port, serial port, axis num, ms mov poll, ms idle poll, egu per step)
+SMC100CreateController("SMC100_1", "newport1", 1, 100, 0, "0.00005")
+SMC100CreateController("SMC100_2", "newport1", 2, 100, 0, "0.00005")
+SMC100CreateController("SMC100_3", "newport1", 3, 100, 0, "0.00005")
+SMC100CreateController("SMC100_4", "newport1", 4, 100, 0, "0.00005")
+SMC100CreateController("SMC100_5", "newport1", 5, 100, 0, "0.00005")
+SMC100CreateController("SMC100_6", "newport1", 6, 100, 0, "0.00005")
+
+iocInit
