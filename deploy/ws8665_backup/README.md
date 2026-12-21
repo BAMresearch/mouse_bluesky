@@ -1,15 +1,17 @@
 # Nightly backup of WS8665 to vsi-db
 
 A [restic](https://restic.net) backup of the control computer: the home directory of
-`ws8665-epics` without the measurement data, `/etc`, `/root`, `/usr/local/bin` and
+`ws8665-epics` without `~/data`, `/etc`, `/root`, `/usr/local/bin` and
 `/usr/local/sbin`, plus lists of the installed packages, the systemd units, the IOCs and the
 Python environments, written just before each run. It runs every night at about 03:30, keeps 14
 daily, 8 weekly and 12 monthly snapshots, prunes on Sundays and checks the repository on the first
 of each month. The repository is encrypted, so keys and passwords in the home directory are safe on
 the share; the repository's own password is the one thing that must also be kept elsewhere.
 
-The measurement data are not in it: they go to SciCat and vsi-db by the data timers (see
-[the control computer document](../../design_documentation/control_computer.md#data-flow)).
+`~/data` is not in it: the data timers copy it to SciCat and vsi-db, the measurement data
+together with the instrument configurations (`~/data/configurations`) and the Tiled buffer
+(`~/data/tiled_backup_buffer`); see
+[the control computer document](../../design_documentation/control_computer.md#data-flow).
 
 | File | Installed as |
 |---|---|
@@ -110,9 +112,10 @@ After a crash, on the new system: install restic, mount the share, put the passw
 example `/home/ws8665-epics/IOCs`, `/home/ws8665-epics/synApps/spec2epics`, the files in `/etc`
 it names, and `/var/backups/ws8665-backup` for the package lists.
 
-## Not yet tried
+## First runs on WS8665
 
-This has been tested with stub commands only, not on WS8665. Points to watch on the first run:
-whether restic works well on the CIFS share (it sets files read-only, which the share's fixed file
-modes may ignore), how long the first backup takes over the network, and whether the share has room
-for it. Watch the first nights' runs with `journalctl -u ws8665-backup.service`.
+Installed on 2026-12-21. The first run, started by hand, read 705,250 files (55.7 GiB) in
+29 minutes and stored 14.6 GiB on the share. Before that, the dry run failed because Ubuntu's
+restic was too old, and the service failed because it had no cache folder (both fixed above). The timer runs
+it nightly from then on. Still to confirm: how much the nightly runs add, a test restore, and that
+restic keeps working on the CIFS share over time. Watch the runs with `journalctl -u ws8665-backup.service`.
