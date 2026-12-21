@@ -9,6 +9,10 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/ws8665-backup
+# A system service has no HOME: give restic's cache (the repository index) a fixed place,
+# or every run re-reads the index from the share.
+CacheDirectory=ws8665-backup
+Environment=RESTIC_CACHE_DIR=/var/cache/ws8665-backup
 # Measurements may run at night: stay out of their way.
 Nice=19
 IOSchedulingClass=idle
