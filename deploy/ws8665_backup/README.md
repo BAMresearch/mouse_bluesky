@@ -25,10 +25,40 @@ refusals.
 
 ## Installing
 
-On WS8665, from a checkout of this repository, as an administrator:
+### restic itself
+
+Install restic from its official release, not from Ubuntu: Ubuntu 22.04 has restic 0.12.1, whose
+`backup` has no `--dry-run` (added in 0.13.0) and whose repositories have no compression (added in
+0.14.0). 0.20.0 was the current release in December 2026; take the newest from
+<https://github.com/restic/restic/releases>. On WS8665:
 
 ```bash
-sudo apt install restic
+cd /tmp
+curl -LO https://github.com/restic/restic/releases/download/v0.20.0/restic_0.20.0_linux_amd64.bz2
+curl -LO https://github.com/restic/restic/releases/download/v0.20.0/SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS          # must say: restic_0.20.0_linux_amd64.bz2: OK
+bunzip2 restic_0.20.0_linux_amd64.bz2
+sudo install -o root -g root -m 755 restic_0.20.0_linux_amd64 /usr/local/bin/restic
+sudo apt remove restic                             # if Ubuntu's package is installed: one restic on the path
+hash -r; restic version
+```
+
+systemd and `sudo` search `/usr/local/bin` first, so the service uses this binary. Ubuntu's
+updates do not touch it: run `sudo restic self-update` now and then, for example when reading the
+backup log.
+
+A repository made with 0.12.1 is in the old format; upgrade it once with the new binary:
+
+```bash
+sudo sh -c '. /etc/ws8665-backup.conf; export RESTIC_REPOSITORY RESTIC_PASSWORD_FILE; restic migrate upgrade_repo_v2'
+```
+
+### The backup
+
+On WS8665, from a checkout of this repository (`~/code/mouse_bluesky`, after a `git pull`), as an
+administrator:
+
+```bash
 sudo install -o root -g root -m 755 deploy/ws8665_backup/ws8665-backup /usr/local/sbin/
 sudo install -o root -g root -m 600 deploy/ws8665_backup/ws8665-backup.conf.example /etc/ws8665-backup.conf
 sudo install -o root -g root -m 644 deploy/ws8665_backup/ws8665-backup.exclude /etc/
