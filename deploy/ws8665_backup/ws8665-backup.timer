@@ -1,0 +1,12 @@
+[Unit]
+Description=Nightly backup of WS8665 to vsi-db
+
+[Timer]
+# After the data cleanup at 02:00.
+OnCalendar=*-*-* 03:30
+RandomizedDelaySec=15min
+# Run at the next boot if the computer was off at that time.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

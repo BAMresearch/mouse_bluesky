@@ -1,0 +1,82 @@
+# Nightly backup of WS8665 to vsi-db
+
+A [restic](https://restic.net) backup of the control computer: the home directory of
+`ws8665-epics` without the measurement data, `/etc`, `/root`, `/usr/local/bin` and
+`/usr/local/sbin`, plus lists of the installed packages, the systemd units, the IOCs and the
+Python environments, written just before each run. It runs every night at about 03:30, keeps 14
+daily, 8 weekly and 12 monthly snapshots, prunes on Sundays and checks the repository on the first
+of each month. The repository is encrypted, so keys and passwords in the home directory are safe on
+the share; the repository's own password is the one thing that must also be kept elsewhere.
+
+The measurement data are not in it: they go to SciCat and vsi-db by the data timers (see
+[the control computer document](../../design_documentation/control_computer.md#data-flow)).
+
+| File | Installed as |
+|---|---|
+| `ws8665-backup` | `/usr/local/sbin/ws8665-backup` (root, mode 755) |
+| `ws8665-backup.conf.example` | `/etc/ws8665-backup.conf` (root, mode 600), after checking the repository path |
+| `ws8665-backup.exclude` | `/etc/ws8665-backup.exclude` |
+| `ws8665-backup.service`, `ws8665-backup.timer` | `/etc/systemd/system/` |
+
+The script refuses, and backs up nothing, when it is not root, when a setting is missing, when the
+repository's folder is not on CIFS (an unmounted `/mnt/vsi-db` is an empty folder on the local
+disk), or when the repository does not exist yet. `tests/unit/test_ws8665_backup.py` tests these
+refusals.
+
+## Installing
+
+On WS8665, from a checkout of this repository, as an administrator:
+
+```bash
+sudo apt install restic
+sudo install -o root -g root -m 755 deploy/ws8665_backup/ws8665-backup /usr/local/sbin/
+sudo install -o root -g root -m 600 deploy/ws8665_backup/ws8665-backup.conf.example /etc/ws8665-backup.conf
+sudo install -o root -g root -m 644 deploy/ws8665_backup/ws8665-backup.exclude /etc/
+sudo install -o root -g root -m 644 deploy/ws8665_backup/ws8665-backup.{service,timer} /etc/systemd/system/
+
+# The password: made once, kept in root's home and in a password manager outside WS8665.
+sudo sh -c 'umask 077; mkdir -p /root/.restic; openssl rand -base64 32 > /root/.restic/password'
+sudo cat /root/.restic/password   # copy it into the password manager now
+
+# The repository: made once, on the share. Check RESTIC_REPOSITORY in /etc/ws8665-backup.conf first.
+sudo mount /mnt/vsi-db 2>/dev/null; findmnt /mnt/vsi-db
+sudo sh -c '. /etc/ws8665-backup.conf; export RESTIC_REPOSITORY RESTIC_PASSWORD_FILE; restic init'
+```
+
+The first backup is the largest; run it by hand, at a time without measurements, and look at
+what it would take first:
+
+```bash
+sudo sh -c '. /etc/ws8665-backup.conf; export RESTIC_REPOSITORY RESTIC_PASSWORD_FILE;
+    restic backup --dry-run -v --one-file-system --exclude-file /etc/ws8665-backup.exclude $BACKUP_PATHS' | tail
+sudo systemctl daemon-reload
+sudo systemctl start ws8665-backup.service    # the real first backup; follow it with:
+journalctl -u ws8665-backup.service -f
+sudo systemctl enable --now ws8665-backup.timer
+systemctl list-timers ws8665-backup.timer
+```
+
+## Checking and restoring
+
+```bash
+sudo sh -c '. /etc/ws8665-backup.conf; export RESTIC_REPOSITORY RESTIC_PASSWORD_FILE; restic snapshots'
+# restore one folder into /tmp, to compare, or after a reinstall to put it back:
+sudo sh -c '. /etc/ws8665-backup.conf; export RESTIC_REPOSITORY RESTIC_PASSWORD_FILE;
+    restic restore latest --target /tmp/restore --include /home/ws8665-epics/IOCs'
+```
+
+Try a restore like this once after installing, and now and then afterwards: a backup that has
+never been restored is not yet known to work.
+
+After a crash, on the new system: install restic, mount the share, put the password into
+`/root/.restic/password`, and restore what the
+[restore procedure](../../design_documentation/control_computer.md#restore-procedure) needs, for
+example `/home/ws8665-epics/IOCs`, `/home/ws8665-epics/synApps/spec2epics`, the files in `/etc`
+it names, and `/var/backups/ws8665-backup` for the package lists.
+
+## Not yet tried
+
+This has been tested with stub commands only, not on WS8665. Points to watch on the first run:
+whether restic works well on the CIFS share (it sets files read-only, which the share's fixed file
+modes may ignore), how long the first backup takes over the network, and whether the share has room
+for it. Watch the first nights' runs with `journalctl -u ws8665-backup.service`.

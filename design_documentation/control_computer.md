@@ -278,10 +278,18 @@ By path only. None of these is in a repository; after a reinstall each has to be
 - Measurement data are kept long-term on vsi-db (step 6 above). The instrument configurations are on
   vsi-db too.
 - Most code is in remote repositories, but not all: see `repositories.md` and the findings.
+- **Nightly backup to vsi-db (from 2026-12, once installed).** [deploy/ws8665_backup/](../deploy/ws8665_backup/README.md)
+  backs up the home directory without `~/data`, `/etc`, `/root`, `/usr/local/bin` and
+  `/usr/local/sbin` with restic, encrypted and versioned, to a repository on vsi-db, together with
+  lists of the packages, units, IOCs and Python environments. The repository's password must also be
+  kept outside WS8665.
 
 ## Restore procedure
 
-In this order, after a crash or for a new machine. Each step ends with a check.
+In this order, after a crash or for a new machine. Each step ends with a check. Where the nightly
+backup exists, restore from it what a step needs (see
+[its README](../deploy/ws8665_backup/README.md#checking-and-restoring)), and use the snapshot for what
+the backup does not hold.
 
 1. **Operating system.** Ubuntu 22.04 LTS (a newer LTS needs the EPICS and Python builds checked).
    BAM IT joins it to the domain and installs its agents. Create or restore the account
@@ -346,7 +354,7 @@ In this order, after a crash or for a new machine. Each step ends with a check.
     `systemctl list-timers` shows a next run for both, and a test folder appears on vsi-db.
 11. **Hand-made scripts.** The helper scripts in the home directory (homing, `set0`, parking
     positions, calibrations, syringe pump) are not in any repository and were not copied; restore
-    them from a backup.
+    them from the nightly backup.
 
 ## Findings from the stocktaking
 
@@ -370,7 +378,7 @@ Ordered by consequence. None of these was changed on WS8665.
    `spec2epics/generated/`, `~/gi_config_inverted_zheavy.yaml`, and the helper scripts in the home
    directory. The snapshot has copies of the IOC directories, `calibrated/`, `cfg/` and the Eiger
    `st.cmd`, not of the rest; all of it belongs in repositories.
-4. **No backup off the machine was identified.** See [Backups](#backups).
+4. **No backup off the machine was identified.** The nightly backup in `deploy/ws8665_backup/` is the answer, once it is installed and a restore has been tried. See [Backups](#backups).
 5. **The Mo source IOC restarts every few seconds.** 172.17.1.5:502 does not answer, so
    `Genix_IOC.py` exits and procServ starts it again. The rotated logs of early December are about
    12 MB each, about one a day. While the Mo
