@@ -27,6 +27,7 @@ elif name == "date":
     print(os.environ.get("FAKE_WEEKDAY", "1") if args == ["+%u"] else os.environ.get("FAKE_DAY", "15"))
 elif name == "restic":
     if args[:2] == ["cat", "config"] and os.environ.get("FAKE_NO_REPOSITORY"):
+        print("Fatal: wrong password or no key found", file=sys.stderr)
         sys.exit(1)
     if args[:1] == ["backup"] and os.environ.get("FAKE_BACKUP_FAILS"):
         sys.exit(3)
@@ -123,7 +124,7 @@ def test_prunes_on_sundays_and_checks_on_the_first(setup):
         ({"fake": {"uid": "1000"}}, "run as root"),
         ({"fake": {"fstype": "ext4"}}, "not on cifs"),
         ({"fake": {"fstype": ""}}, "not on cifs"),
-        ({"fake": {"no_repository": "1"}}, "no restic repository"),
+        ({"fake": {"no_repository": "1"}}, "Fatal: wrong password or no key found"),
         ({"drop": ("RESTIC_REPOSITORY",)}, "RESTIC_REPOSITORY is not set"),
         ({"drop": ("KEEP_MONTHLY",)}, "KEEP_MONTHLY is not set"),
     ],
