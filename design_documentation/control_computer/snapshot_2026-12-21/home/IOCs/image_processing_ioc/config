@@ -1,0 +1,5 @@
+NAME=image_processing_ioc
+PORT=4057
+HOST=WS8665
+USER=ws8665-epics
+EXEC="$CHDIR/startup.sh"

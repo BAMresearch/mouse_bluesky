@@ -1,0 +1,94 @@
+# Snapshot of WS8665, 2026-12-21, collected read-only. See README.md in this folder.
+
+
+## ip addr
+
+lo               UNKNOWN        127.0.0.1/8 ::1/128
+enp4s0f0         UP             141.63.96.169/24 fe80::3e13:fb5:6560:d609/64
+enp1s0           UP             172.17.1.94/24
+
+## routes
+
+default via 141.63.96.1 dev enp4s0f0 proto dhcp metric 101
+141.63.96.0/24 dev enp4s0f0 proto kernel scope link src 141.63.96.169 metric 101
+169.254.0.0/16 dev enp1s0 scope link metric 1000
+172.17.1.0/24 dev enp1s0 proto kernel scope link src 172.17.1.94 metric 100
+
+## dhcpd.conf
+
+default-lease-time 3600;
+max-lease-time 7200;
+option subnet-mask 255.255.255.0;
+option broadcast-address 172.17.1.255;
+option routers 172.17.1.254;
+option domain-name-servers 172.17.1.94;
+option domain-name "mouse.local";
+subnet 172.17.1.0 netmask 255.255.255.0 {
+range 172.17.1.200 172.17.1.230;
+}
+ddns-update-style none;
+authoritative;
+host colorcamera{
+  hardware ethernet 00:0f:31:5d:4d:8e;
+  server-name "colorcamera.mouse.local";
+  fixed-address 172.17.1.231;
+}
+host monocamera{
+  hardware ethernet 00:0f:31:5d:42:f7;
+  server-name "monocamera.mouse.local";
+  fixed-address 172.17.1.232;
+}
+host sourcemeter{
+  hardware ethernet 08:00:11:27:17:22;
+  server-name "sourcemeter.mouse.local";
+  fixed-address 172.17.1.233;
+}
+
+## /etc/default/isc-dhcp-server
+
+INTERFACESv4="enp1s0"
+INTERFACESv6=""
+
+## /etc/fstab
+
+/dev/mapper/vgubuntu-root /               ext4    errors=remount-ro 0       1
+UUID=9028-AAD6  /boot/efi       vfat    umask=0077      0       1
+/dev/mapper/vgubuntu-swap_1 none            swap    sw              0       0
+//gfs05.zit.bam.de/g55/vsi-db /mnt/vsi-db cifs noauto,credentials=/root/.smbcreds_vsi-db,uid=ws8665-epics,gid=domänen-benutzer,forceuid,forcegid,file_mode=0660,dir_mode=0770,vers=3.0,noserverino,mfsymlinks 0 0
+//gfs04.zit.bam.de/g14/vsi-db-mx1 /mnt/vsi-db-archive cifs noauto,credentials=/root/.smbcreds_vsi-db,uid=ws8665-epics,gid=domänen-benutzer,forceuid,forcegid,file_mode=0660,dir_mode=0770,vers=3.0,noserverino,mfsymlinks 0 0
+
+## autofs
+
+-rw-r--r-- 1 root root             1291 Jul  5  2023 /etc/auto.master
+-rw-r--r-- 1 root root              519 Jul  5  2023 /etc/auto.misc
+-rwxr-xr-x 1 root root             1602 Jul  5  2023 /etc/auto.net
+-rwxr-xr-x 1 root root             2083 Jul  5  2023 /etc/auto.smb
+
+/etc/auto.cifs.d:
+total 24
+drwxrwxr-x   2 root         domänen-benutzer  4096 Mar 12  2024 .
+drwxr-xr-x 154 root         root             12288 Dec 18 10:17 ..
+-rw-r--r--   1 bpauw        domänen-benutzer  1874 Mar 12  2024 bpauw
+-rw-r--r--   1 bpauw_la     domänen-benutzer     0 Mar 13  2024 bpauw_la
+-rw-r--r--   1 ws8665-epics domänen-benutzer    92 Dec 21 10:05 ws8665-epics
+-rw-r--r--   1 ws8665-epics domänen-benutzer     0 Mar 12  2024 WS8665-epics
+
+/etc/auto.master.d:
+total 32
+drwxrwxr-x   2 root         domänen-benutzer  4096 Mar 12  2024 .
+drwxr-xr-x 154 root         root             12288 Dec 18 10:17 ..
+-rw-r--r--   1 bpauw        domänen-benutzer    61 Mar 12  2024 bpauw.autofs
+-rw-r--r--   1 bpauw_la     domänen-benutzer    67 Mar 12  2024 bpauw_la.autofs
+-rw-r--r--   1 ws8665-epics domänen-benutzer    75 Mar 12  2024 ws8665-epics.autofs
+-rw-r--r--   1 ws8665-epics domänen-benutzer    75 Mar 12  2024 WS8665-epics.autofs
+-- /etc/auto.master
++dir:/etc/auto.master.d
++auto.master
+-- /etc/auto.master.d/bpauw.autofs
+/smb/bpauw    /etc/auto.cifs.d/bpauw  --timeout=300  --ghost
+-- /etc/auto.master.d/bpauw_la.autofs
+/smb/bpauw_la    /etc/auto.cifs.d/bpauw_la  --timeout=300  --ghost
+-- /etc/auto.master.d/ws8665-epics.autofs
+/smb/ws8665-epics    /etc/auto.cifs.d/ws8665-epics  --timeout=300  --ghost
+-- /etc/auto.master.d/WS8665-epics.autofs
+/smb/WS8665-epics    /etc/auto.cifs.d/WS8665-epics  --timeout=300  --ghost

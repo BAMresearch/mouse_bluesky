@@ -1,0 +1,15 @@
+[Unit]
+Description=Back up WS8665 to vsi-db with restic
+Documentation=https://github.com/BAMresearch/mouse_bluesky/blob/main/deploy/ws8665_backup/README.md
+# Mounts the vsi-db share from /etc/fstab first, and does not start without it.
+RequiresMountsFor=/mnt/vsi-db
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ws8665-backup
+# Measurements may run at night: stay out of their way.
+Nice=19
+IOSchedulingClass=idle
+CPUQuota=200%

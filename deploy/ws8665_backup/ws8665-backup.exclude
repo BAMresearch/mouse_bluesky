@@ -1,0 +1,17 @@
+# /etc/ws8665-backup.exclude: restic exclude patterns for ws8665-backup, one per line.
+
+# Measurement data: copied to SciCat and vsi-db by the data timers.
+/home/ws8665-epics/data
+# The repository's own password does not belong in the repository.
+/root/.restic
+# Rebuildable or replaceable caches.
+/home/ws8665-epics/.cache
+/root/.cache
+/home/ws8665-epics/snap
+/home/ws8665-epics/.local/share/containers/storage/overlay
+/home/ws8665-epics/.local/share/containers/storage/overlay-images
+/home/ws8665-epics/.local/share/containers/storage/overlay-layers
+/home/ws8665-epics/.local/share/Trash
+# The old tarballs of the home directory (23 GB and 7 GB), superseded by this backup.
+/home/ws8665-epics/backup_ws8665-epics_home_20260320.tgz
+/home/ws8665-epics/epics_home.tgz

@@ -1,0 +1,93 @@
+#!/bin/bash
+# Nightly, encrypted, versioned backup of the MOUSE control computer (WS8665) to vsi-db, with restic.
+#
+# Installed as /usr/local/sbin/ws8665-backup and run as root by ws8665-backup.service; see
+# deploy/ws8665_backup/README.md and design_documentation/control_computer.md ("Backups").
+#
+# It refuses, and changes nothing, when:
+#   - it does not run as root;
+#   - the settings file is missing or incomplete;
+#   - the repository's folder is not on the expected network file system (an unmounted
+#     /mnt/vsi-db is an empty folder on the local disk, the one place a backup must not go);
+#   - the restic repository does not exist yet (making it is a deliberate first step, `restic init`).
+#
+# Settings: /etc/ws8665-backup.conf, or the file named by WS8665_BACKUP_CONF.
+set -euo pipefail
+
+refuse() {
+    printf '%s\n' "ws8665-backup refused: $1" >&2
+    exit 1
+}
+
+say() {
+    printf '%s\n' "ws8665-backup: $1"
+}
+
+[ "$(id -u)" -eq 0 ] || refuse "run as root (it reads /etc, /root and every home file)"
+
+conf=${WS8665_BACKUP_CONF:-/etc/ws8665-backup.conf}
+[ -f "$conf" ] && [ -r "$conf" ] || refuse "settings file missing or unreadable: $conf"
+# shellcheck source=/dev/null
+. "$conf"
+
+for name in RESTIC_REPOSITORY RESTIC_PASSWORD_FILE BACKUP_PATHS EXCLUDE_FILE STATE_DIR \
+    REQUIRED_FSTYPE KEEP_DAILY KEEP_WEEKLY KEEP_MONTHLY; do
+    [ -n "${!name:-}" ] || refuse "$name is not set in $conf"
+done
+export RESTIC_REPOSITORY RESTIC_PASSWORD_FILE
+
+[ -f "$RESTIC_PASSWORD_FILE" ] && [ -s "$RESTIC_PASSWORD_FILE" ] ||
+    refuse "password file missing or empty: $RESTIC_PASSWORD_FILE"
+[ -f "$EXCLUDE_FILE" ] || refuse "exclude file missing: $EXCLUDE_FILE"
+
+# The repository must be on the network share. findmnt names the file system that holds the
+# nearest existing parent of the repository's path.
+probe=$RESTIC_REPOSITORY
+while [ ! -e "$probe" ] && [ "$probe" != / ]; do
+    probe=$(dirname "$probe")
+done
+fstype=$(findmnt -n -o FSTYPE --target "$probe" 2>/dev/null || true)
+[ "$fstype" = "$REQUIRED_FSTYPE" ] ||
+    refuse "$RESTIC_REPOSITORY is on '${fstype:-unknown}', not on $REQUIRED_FSTYPE: is the share mounted?"
+
+restic cat config >/dev/null 2>&1 ||
+    refuse "no restic repository at $RESTIC_REPOSITORY (make it once with: restic init)"
+
+# Lists that a restore needs and that are cheap to make; they are backed up with everything else.
+mkdir -p "$STATE_DIR"
+chmod 700 "$STATE_DIR"
+dpkg --get-selections >"$STATE_DIR/dpkg-selections.txt" 2>&1 || say "dpkg --get-selections failed"
+apt-mark showmanual >"$STATE_DIR/apt-manual.txt" 2>&1 || say "apt-mark showmanual failed"
+systemctl list-unit-files --no-pager >"$STATE_DIR/unit-files.txt" 2>&1 || say "systemctl list-unit-files failed"
+manage-iocs report >"$STATE_DIR/manage-iocs-report.txt" 2>&1 || say "manage-iocs report failed"
+: >"$STATE_DIR/python-environments.txt"
+for venv in ${VENVS:-}; do
+    {
+        printf '## %s\n' "$venv"
+        if [ -x "$venv/bin/python" ]; then
+            "$venv/bin/python" -m pip freeze 2>&1 || printf 'pip freeze failed\n'
+        else
+            printf 'no interpreter\n'
+        fi
+    } >>"$STATE_DIR/python-environments.txt"
+done
+
+say "backing up to $RESTIC_REPOSITORY"
+# BACKUP_PATHS is a space-separated list of absolute paths without spaces.
+# shellcheck disable=SC2086
+restic backup --one-file-system --tag nightly --exclude-file "$EXCLUDE_FILE" $BACKUP_PATHS "$STATE_DIR"
+
+say "removing snapshots beyond the retention"
+restic forget --tag nightly --keep-daily "$KEEP_DAILY" --keep-weekly "$KEEP_WEEKLY" \
+    --keep-monthly "$KEEP_MONTHLY"
+
+# Pruning and checking read and rewrite much of the repository over the network: weekly and monthly.
+if [ "$(date +%u)" = 7 ]; then
+    say "pruning unused data (Sundays)"
+    restic prune
+fi
+if [ "$(date +%d)" = 01 ]; then
+    say "checking the repository (first of the month)"
+    restic check
+fi
+say "done"

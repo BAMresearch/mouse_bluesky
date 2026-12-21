@@ -1,0 +1,5 @@
+NAME=parrot
+PORT=4052
+HOST=WS8665
+USER=ws8665-epics
+EXEC="$CHDIR/startup.sh"

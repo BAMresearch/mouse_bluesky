@@ -1,0 +1,20 @@
+# /etc/ws8665-backup.conf: settings of ws8665-backup (sourced by bash; no spaces in paths).
+
+# The restic repository: on vsi-db, which is mounted on /mnt/vsi-db (CIFS).
+RESTIC_REPOSITORY=/mnt/vsi-db/Measurements/SAXS002/backup/ws8665-restic
+# The repository's password. Keep a copy outside WS8665: without it the backup cannot be read.
+RESTIC_PASSWORD_FILE=/root/.restic/password
+# The repository must be on this file system type; anything else means the share is not mounted.
+REQUIRED_FSTYPE=cifs
+
+# What to back up. ~/data is left out by the exclude file: it goes to vsi-db by the data timers.
+BACKUP_PATHS="/home/ws8665-epics /etc /root /usr/local/bin /usr/local/sbin"
+EXCLUDE_FILE=/etc/ws8665-backup.exclude
+# Package and environment lists are written here before each backup, and backed up with it.
+STATE_DIR=/var/backups/ws8665-backup
+VENVS="/home/ws8665-epics/code/mouse_bluesky/.venv /home/ws8665-epics/IOCs/.ioc-env /home/ws8665-epics/IOCs/parrot/.parrot_env /home/ws8665-epics/beam_optimization/.beam_opt_env"
+
+# How many nightly snapshots to keep.
+KEEP_DAILY=14
+KEEP_WEEKLY=8
+KEEP_MONTHLY=12

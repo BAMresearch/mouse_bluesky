@@ -1,0 +1,5 @@
+NAME=pressure_gauge_ioc
+PORT=4055
+HOST=WS8665
+USER=ws8665-epics
+EXEC="$CHDIR/startup.sh"

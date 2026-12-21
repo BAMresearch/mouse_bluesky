@@ -1,0 +1,5 @@
+NAME=NetworkedPortentaIOC
+PORT=4056
+HOST=WS8665
+USER=ws8665-epics
+EXEC="$CHDIR/startup.sh"
