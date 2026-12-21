@@ -50,8 +50,11 @@ fstype=$(findmnt -n -o FSTYPE --target "$probe" 2>/dev/null || true)
 [ "$fstype" = "$REQUIRED_FSTYPE" ] ||
     refuse "$RESTIC_REPOSITORY is on '${fstype:-unknown}', not on $REQUIRED_FSTYPE: is the share mounted?"
 
-restic cat config >/dev/null 2>&1 ||
-    refuse "no restic repository at $RESTIC_REPOSITORY (make it once with: restic init)"
+# Any failure to open the repository stops the run; restic's own message says which one it is.
+if ! error=$(restic cat config 2>&1 >/dev/null); then
+    refuse "cannot open the restic repository at $RESTIC_REPOSITORY: ${error:-restic gave no message}
+(if it does not exist yet, make it once with: restic init)"
+fi
 
 # Lists that a restore needs and that are cheap to make; they are backed up with everything else.
 mkdir -p "$STATE_DIR"
